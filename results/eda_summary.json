@@ -1,0 +1,277 @@
+{
+  "raw_shape": [
+    169716,
+    16
+  ],
+  "clean_shape": [
+    115332,
+    16
+  ],
+  "cleaning": {
+    "rows_initial": 169716,
+    "rows_after_dropping_missing_target": 141741,
+    "rows_after_dropping_all_biomarkers_missing": 115332,
+    "duplicates_removed": 0,
+    "rows_final": 115332,
+    "eyes_final": 3212,
+    "negative_biomarker_values": 0
+  },
+  "dtypes": {
+    "ID": "int64",
+    "DaysSinceBaseline": "int64",
+    "Eye": "str",
+    "FirstTreatedEye": "str",
+    "Gender": "str",
+    "Neurosensory": "float64",
+    "RPE": "float64",
+    "IRF": "float64",
+    "SRF": "float64",
+    "SHRM": "float64",
+    "Drusenoid_PED": "float64",
+    "Serous_PED": "float64",
+    "Fibrovascular_PED": "float64",
+    "grouped_ethnicity": "str",
+    "grouped_age": "str",
+    "grouped_VA": "str"
+  },
+  "missing_raw": {
+    "ID": 0,
+    "DaysSinceBaseline": 0,
+    "Eye": 0,
+    "FirstTreatedEye": 15,
+    "Gender": 15,
+    "Neurosensory": 32337,
+    "RPE": 32337,
+    "IRF": 32337,
+    "SRF": 32337,
+    "SHRM": 32337,
+    "Drusenoid_PED": 32337,
+    "Serous_PED": 32337,
+    "Fibrovascular_PED": 32337,
+    "grouped_ethnicity": 0,
+    "grouped_age": 16,
+    "grouped_VA": 27975
+  },
+  "duplicates_raw": 577,
+  "n_eyes_raw": 3359,
+  "visits_per_eye": {
+    "count": 3359.0,
+    "mean": 50.53,
+    "std": 28.6,
+    "min": 2.0,
+    "25%": 29.0,
+    "50%": 45.0,
+    "75%": 67.0,
+    "max": 216.0
+  },
+  "describe_clean": {
+    "DaysSinceBaseline": {
+      "count": 115332.0,
+      "mean": 575.27,
+      "std": 511.13,
+      "min": -1645.0,
+      "25%": 171.0,
+      "50%": 462.0,
+      "75%": 887.0,
+      "max": 3550.0
+    },
+    "Neurosensory": {
+      "count": 115332.0,
+      "mean": 6203834.92,
+      "std": 760083.24,
+      "min": 0.0,
+      "25%": 5839262.8,
+      "50%": 6238119.6,
+      "75%": 6593418.4,
+      "max": 16719497.2
+    },
+    "RPE": {
+      "count": 115332.0,
+      "mean": 536066.84,
+      "std": 84843.28,
+      "min": 0.0,
+      "25%": 497492.1,
+      "50%": 542812.0,
+      "75%": 586554.7,
+      "max": 1012049.6
+    },
+    "IRF": {
+      "count": 115332.0,
+      "mean": 44957.99,
+      "std": 320170.02,
+      "min": 0.0,
+      "25%": 5.2,
+      "50%": 96.8,
+      "75%": 2149.7,
+      "max": 12418562.0
+    },
+    "SRF": {
+      "count": 115332.0,
+      "mean": 56169.21,
+      "std": 224269.07,
+      "min": 0.0,
+      "25%": 14.4,
+      "50%": 502.8,
+      "75%": 10398.8,
+      "max": 8574541.2
+    },
+    "SHRM": {
+      "count": 115332.0,
+      "mean": 81667.41,
+      "std": 235737.38,
+      "min": 0.0,
+      "25%": 37.2,
+      "50%": 2880.2,
+      "75%": 46007.4,
+      "max": 5073067.6
+    },
+    "Drusenoid_PED": {
+      "count": 115332.0,
+      "mean": 46576.79,
+      "std": 69864.09,
+      "min": 0.0,
+      "25%": 7380.2,
+      "50%": 24416.8,
+      "75%": 60392.2,
+      "max": 1538607.6
+    },
+    "Serous_PED": {
+      "count": 115332.0,
+      "mean": 906.74,
+      "std": 9872.0,
+      "min": 0.0,
+      "25%": 0.0,
+      "50%": 0.0,
+      "75%": 15.2,
+      "max": 1368909.2
+    },
+    "Fibrovascular_PED": {
+      "count": 115332.0,
+      "mean": 259838.06,
+      "std": 528308.34,
+      "min": 0.0,
+      "25%": 3833.9,
+      "50%": 56020.6,
+      "75%": 280686.4,
+      "max": 13926238.8
+    }
+  },
+  "outliers_iqr": {
+    "Neurosensory": {
+      "q1": 5839262.8,
+      "q3": 6593418.4,
+      "lower": 4708029.3999999985,
+      "upper": 7724651.800000001,
+      "n_outliers": 3867,
+      "pct_outliers": 3.35
+    },
+    "RPE": {
+      "q1": 497492.10000000003,
+      "q3": 586554.7,
+      "lower": 363898.2000000002,
+      "upper": 720148.5999999999,
+      "n_outliers": 4990,
+      "pct_outliers": 4.33
+    },
+    "IRF": {
+      "q1": 5.2,
+      "q3": 2149.7,
+      "lower": -3211.55,
+      "upper": 5366.45,
+      "n_outliers": 22173,
+      "pct_outliers": 19.23
+    },
+    "SRF": {
+      "q1": 14.4,
+      "q3": 10398.8,
+      "lower": -15562.199999999999,
+      "upper": 25975.399999999998,
+      "n_outliers": 22230,
+      "pct_outliers": 19.27
+    },
+    "SHRM": {
+      "q1": 37.2,
+      "q3": 46007.399999999994,
+      "lower": -68918.09999999999,
+      "upper": 114962.69999999998,
+      "n_outliers": 18376,
+      "pct_outliers": 15.93
+    },
+    "Drusenoid_PED": {
+      "q1": 7380.2,
+      "q3": 60392.2,
+      "lower": -72137.8,
+      "upper": 139910.2,
+      "n_outliers": 7845,
+      "pct_outliers": 6.8
+    },
+    "Serous_PED": {
+      "q1": 0.0,
+      "q3": 15.2,
+      "lower": -22.799999999999997,
+      "upper": 38.0,
+      "n_outliers": 23575,
+      "pct_outliers": 20.44
+    },
+    "Fibrovascular_PED": {
+      "q1": 3833.9,
+      "q3": 280686.4,
+      "lower": -411444.85,
+      "upper": 695965.15,
+      "n_outliers": 12560,
+      "pct_outliers": 10.89
+    }
+  },
+  "target_counts": {
+    "0-35": 17695,
+    "36-52": 13392,
+    "53-69": 29935,
+    "ge70": 54310
+  },
+  "target_pct": {
+    "0-35": 15.34,
+    "36-52": 11.61,
+    "53-69": 25.96,
+    "ge70": 47.09
+  },
+  "imbalance_ratio_max_min": 4.06,
+  "categorical_counts": {
+    "Eye": {
+      "Right": 58321,
+      "Left": 57011
+    },
+    "FirstTreatedEye": {
+      "Right": 57118,
+      "Left": 51699,
+      "Both": 6515
+    },
+    "Gender": {
+      "Female": 71104,
+      "Male": 44228
+    },
+    "grouped_ethnicity": {
+      "White": 66235,
+      "Other or unknown": 34715,
+      "Asian": 11902,
+      "Black": 2480
+    },
+    "grouped_age": {
+      "ge80": 64712,
+      "70-79": 36079,
+      "60-69": 12851,
+      "50-59": 1690
+    }
+  },
+  "spearman_with_VA": {
+    "DaysSinceBaseline": 0.001,
+    "log_Neurosensory": 0.238,
+    "log_RPE": 0.416,
+    "log_IRF": -0.361,
+    "log_SRF": -0.252,
+    "log_SHRM": -0.517,
+    "log_Drusenoid_PED": 0.025,
+    "log_Serous_PED": 0.047,
+    "log_Fibrovascular_PED": -0.408,
+    "age_ordinal": -0.194
+  }
+}
