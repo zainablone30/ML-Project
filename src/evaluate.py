@@ -29,6 +29,8 @@ def compute_metrics(y_true, y_pred, y_proba=None) -> dict:
         "recall_weighted": recall_score(y_true, y_pred, average="weighted", zero_division=0),
         "f1_weighted": f1_score(y_true, y_pred, average="weighted", zero_division=0),
         "quadratic_kappa": cohen_kappa_score(y_true, y_pred, weights="quadratic"),
+        # mean distance (in classes) between true and predicted VA group; lower is better
+        "ordinal_mae": float(np.mean(np.abs(np.asarray(y_true) - np.asarray(y_pred)))),
     }
     if y_proba is not None:
         m["roc_auc_ovr_macro"] = roc_auc_score(y_true, y_proba, multi_class="ovr",

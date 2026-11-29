@@ -7,7 +7,9 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 
 from src.config import (BEST_MODEL_PATH, CLASS_ORDER, METADATA_PATH, PREPROCESSOR_PATH,
-                        RAW_FEATURES, TARGET, TEST_CSV)
+                        RAW_FEATURES, RESULTS_DIR, TARGET, TEST_CSV)
+from src.cross_validation import corrected_p_value
+from src.estimators import OrdinalClassifier
 from src.evaluate import compute_metrics
 from src.preprocessing import build_pipeline, encode_target, grouped_split
 
@@ -63,3 +65,29 @@ def test_pipeline_trains_end_to_end_on_small_sample(clean):
     assert set(pred) <= {0, 1, 2, 3}
     m = compute_metrics(encode_target(te[TARGET]), pred, pipe.predict_proba(te[RAW_FEATURES]))
     assert 0 <= m["f1_macro"] <= 1
+
+
+def test_ordinal_classifier_gives_valid_probabilities():
+    rng = np.random.RandomState(0)
+    X = rng.normal(size=(400, 3))
+    y = np.digitize(X[:, 0] + rng.normal(scale=0.5, size=400), [-0.8, 0.0, 0.8])
+    model = OrdinalClassifier(LogisticRegression()).fit(X, y)
+    proba = model.predict_proba(X)
+    assert proba.shape == (400, 4)
+    assert (proba >= 0).all() and np.allclose(proba.sum(1), 1)
+    assert np.array_equal(model.predict(X), proba.argmax(1))
+    assert (model.predict(X) == y).mean() > 0.4
+
+
+def test_corrected_t_test_is_more_cautious_for_noisy_differences():
+    clear = np.array([0.050, 0.051, 0.049, 0.050, 0.052] * 3)
+    noisy = np.array([0.02, -0.02, 0.01, -0.01, 0.005] * 3)
+    assert corrected_p_value(clear, 5) < 0.001 < 0.5 < corrected_p_value(noisy, 5)
+
+
+def test_selected_model_has_best_cross_validated_score():
+    summary = pd.read_csv(RESULTS_DIR / "cv_summary.csv", index_col="model")
+    selected = json.load(open(METADATA_PATH))["model_name"]
+    assert "Majority Baseline" in summary.index
+    assert summary.loc[selected, "f1_macro"] >= summary["f1_macro"].max() - 0.002
+

@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import loguniform
 from sklearn.base import clone
+from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import RandomizedSearchCV, StratifiedGroupKFold
@@ -13,16 +14,19 @@ from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 
 from .config import ID_COL, RANDOM_STATE, RAW_FEATURES, TARGET
-from .estimators import BalancedGradientBoosting, BalancedXGB
+from .estimators import BalancedGradientBoosting, BalancedXGB, OrdinalClassifier
 from .evaluate import compute_metrics
 from .preprocessing import build_pipeline, encode_target
 
 RS = RANDOM_STATE
+BASELINE = "Majority Baseline"
 
 
 def model_zoo(quick: bool = False) -> dict:
     """name -> (estimator, param_distributions, max_final_fit_rows, n_iter)."""
     zoo = {
+        # reference point: always predicts the most frequent class
+        BASELINE: (DummyClassifier(), {"clf__strategy": ["most_frequent"]}, None, 1),
         "Logistic Regression": (
             LogisticRegression(max_iter=300, class_weight="balanced", random_state=RS),
             {"clf__C": loguniform(1e-3, 1e2)}, None, 6),
@@ -51,6 +55,11 @@ def model_zoo(quick: bool = False) -> dict:
             {"clf__n_estimators": [150, 300], "clf__learning_rate": [0.05, 0.1, 0.2],
              "clf__max_depth": [3, 5, 7], "clf__subsample": [0.7, 0.9],
              "clf__colsample_bytree": [0.7, 1.0]}, None, 6),
+        "Ordinal Random Forest": (
+            OrdinalClassifier(RandomForestClassifier(n_jobs=1, random_state=RS)),
+            {"clf__estimator__n_estimators": [100, 200],
+             "clf__estimator__max_depth": [8, 12, 16, None],
+             "clf__estimator__min_samples_leaf": [1, 5, 10]}, None, 6),
     }
     if quick:
         zoo = {k: (e, p, 3000 if cap is None else min(cap, 3000), 2)

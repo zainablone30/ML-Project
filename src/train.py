@@ -13,6 +13,7 @@ import sklearn
 from sklearn.base import clone
 
 from . import eda
+from .cross_validation import run_cross_validation
 from .config import (AGE_ORDER, BEST_MODEL_PATH, BIOMARKERS, CATEGORICAL, AGE_COL, CLASS_ORDER,
                      METADATA_PATH, MODELS_DIR, PREPROCESSOR_PATH, RAW_FEATURES, RESULTS_DIR,
                      TARGET, TEST_CSV, TIME_COL, TRAIN_CSV, VIS_DIR, ID_COL)
@@ -41,6 +42,9 @@ def build_input_schema(train: pd.DataFrame) -> dict:
             schema[f] = {"type": "numeric", "min": lo, "max": hi,
                          "median": float(s.median()), "q05": float(s.quantile(.05)),
                          "q95": float(s.quantile(.95)),
+                         # 0th..100th percentile: places a new value within the training data
+                         "percentiles": [float(v) for v in s.quantile(np.linspace(0, 1, 101))],
+                         "q005": float(s.quantile(.005)), "q995": float(s.quantile(.995)),
                          # hard validity limits: biomarkers are voxel counts (>= 0); allow
                          # values up to 2x the training maximum before rejecting as implausible
                          "valid_min": 0.0 if f in BIOMARKERS else lo * 2 if lo < 0 else lo,
@@ -54,26 +58,28 @@ def main(argv=None):
     ap.add_argument("--tune-rows", type=int, default=15000,
                     help="rows used for hyper-parameter search (stratified subsample)")
     ap.add_argument("--no-eda", action="store_true")
+    ap.add_argument("--cv-repeats", type=int, default=3, help="repeats of 5-fold grouped CV")
+    ap.add_argument("--jobs", type=int, default=-1, help="parallel cross-validation workers")
     ap.add_argument("--out-suffix", default="", help="(testing) write models/results elsewhere")
     args = ap.parse_args(argv)
     t_start = time.time()
     for d in (MODELS_DIR, VIS_DIR, RESULTS_DIR, TRAIN_CSV.parent):
         d.mkdir(parents=True, exist_ok=True)
 
-    print("[1/8] Loading original dataset")
+    print("[1/9] Loading original dataset")
     raw = load_raw()
     validate_schema(raw)
     print(f"      shape={raw.shape}; target '{TARGET}' classes={sorted(raw[TARGET].dropna().unique())}")
 
-    print("[2/8] Cleaning")
+    print("[2/9] Cleaning")
     clean, clog = clean_dataset(raw)
     print("      ", clog)
 
     if not args.no_eda:
-        print("[3/8] EDA figures")
+        print("[3/9] EDA figures")
         eda.run_eda(raw, clean, clog)
 
-    print("[4/8] Grouped stratified train/test split (by eye ID)")
+    print("[4/9] Grouped stratified train/test split (by eye ID)")
     train, test = grouped_split(clean, n_splits=5, fold=0)
     assert set(train[ID_COL]).isdisjoint(set(test[ID_COL])), "eye overlap between train and test!"
     if not args.quick:
@@ -82,20 +88,26 @@ def main(argv=None):
     print(f"      train={len(train):,} rows / {train[ID_COL].nunique():,} eyes | "
           f"test={len(test):,} rows / {test[ID_COL].nunique():,} eyes")
 
-    print("[5/8] Model comparison (tuning with grouped CV; selection on validation split)")
+    print("[5/9] Model comparison (tuning with grouped CV; scores on a validation split)")
     subtrain, val = grouped_split(train, n_splits=5, fold=0, seed=7)
     assert set(subtrain[ID_COL]).isdisjoint(set(val[ID_COL]))
     comp, fitted, best_params = compare_models(subtrain, val, tune_rows=args.tune_rows,
                                                quick=args.quick)
-    comp.to_csv(RESULTS_DIR / "model_comparison.csv")
     with open(RESULTS_DIR / "best_hyperparameters.json", "w") as f:
         json.dump(best_params, f, indent=2, default=str)
-    best_name = select_best(comp)
-    print(f"\n      >>> Selected model: {best_name} (validation macro-F1 = "
-          f"{comp.loc[best_name, 'f1_macro']:.4f})")
     plot_model_comparison(comp, "validation set")
 
-    print("[6/8] Refit selected model on the full training set, evaluate once on the test set")
+    print("[6/9] Repeated grouped cross-validation on the training part (used for model selection)")
+    cv_summary = run_cross_validation(train, best_params, repeats=1 if args.quick else args.cv_repeats,
+                                      folds=3 if args.quick else 5, quick=args.quick, jobs=args.jobs)
+    best_name = select_best(cv_summary)
+    comp = comp.join(cv_summary[["f1_macro", "f1_macro_std"]].rename(
+        columns={"f1_macro": "repeated_cv_f1_macro", "f1_macro_std": "repeated_cv_f1_macro_std"}))
+    comp.to_csv(RESULTS_DIR / "model_comparison.csv")
+    print(f"\n      >>> Selected model: {best_name} (repeated-CV macro-F1 = "
+          f"{cv_summary.loc[best_name, 'f1_macro']:.4f})")
+
+    print("[7/9] Refit selected model on the full training set, evaluate once on the test set")
     cap = model_zoo(args.quick)[best_name][2]
     ytr_full = encode_target(train[TARGET])
     fit_idx = _stratified_rows(ytr_full, cap)
@@ -119,7 +131,7 @@ def main(argv=None):
     imp = plot_feature_importance(final, test, yte, best_name)
     imp.to_csv(RESULTS_DIR / "feature_importance.csv", index=False)
 
-    print("[7/8] Saving checkpoint")
+    print("[8/9] Saving checkpoint")
     joblib.dump(final, BEST_MODEL_PATH, compress=3)
     joblib.dump(final.named_steps["prep"], PREPROCESSOR_PATH, compress=3)
     reloaded = joblib.load(BEST_MODEL_PATH)
@@ -139,7 +151,9 @@ def main(argv=None):
         "input_schema": schema,
         "engineered_feature_names": [str(x) for x in
                                      final.named_steps["prep"].get_feature_names_out()],
-        "selection_rule": "highest macro-F1 on grouped validation split (ties within 0.002 -> balanced accuracy)",
+        "selection_rule": "highest mean macro-F1 over repeated grouped cross-validation "
+                          "(ties within 0.002 -> balanced accuracy)",
+        "cv_metrics": {k: float(v) for k, v in cv_summary.loc[best_name].dropna().items()},
         "validation_metrics": {k: float(v) for k, v in
                                comp.loc[best_name].drop("model", errors="ignore").items()
                                if isinstance(v, (int, float, np.floating, np.integer))},
@@ -156,7 +170,7 @@ def main(argv=None):
         json.dump(metadata, f, indent=2)
     with open(RESULTS_DIR / "test_metrics.json", "w") as f:
         json.dump({"model": best_name, **test_metrics}, f, indent=2)
-    print(f"[8/8] Done in {(time.time()-t_start)/60:.1f} min")
+    print(f"[9/9] Done in {(time.time()-t_start)/60:.1f} min")
     return metadata
 
 

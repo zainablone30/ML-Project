@@ -7,8 +7,9 @@ patient information, plus a Streamlit GUI and an IEEE-style report.
 ## 1. Project overview
 * Real dataset: longitudinal OCT biomarker data (Moorfields AMD database), 169,716 rows x 16 columns, 3,359 eyes.
 * Target `grouped_VA` (ETDRS letters): `0-35`, `36-52`, `53-69`, `ge70` (4 ordered classes, imbalanced).
-* Seven classifiers compared: Logistic Regression, KNN, Decision Tree, Random Forest, SVM (RBF),
-  Gradient Boosting, XGBoost. Selection: highest **macro-F1 on a validation split** (not accuracy).
+* A majority-class baseline and eight classifiers compared: Logistic Regression, KNN, Decision Tree,
+  Random Forest, SVM (RBF), Gradient Boosting, XGBoost and an Ordinal Random Forest (Frank & Hall).
+  Selection: highest **mean macro-F1 over repeated grouped cross-validation** (3 x 5 folds, not accuracy).
 * **Leakage control:** repeated visits of the same eye (`ID`) are never split across train / validation / test
   (`StratifiedGroupKFold`); all transformers are fitted on training data only; the test set is used once.
 
@@ -27,7 +28,7 @@ Retinal_VA_Classification/
   dataset/            original_dataset.csv, Train.csv, test.csv, DATASET_README.md
   notebooks/          01_data_exploration ... 04_model_evaluation (executed, with outputs)
   src/                config, data_loader, preprocessing, feature_engineering, estimators, eda,
-                      model_comparison, evaluate, train, test, predict, diagrams
+                      model_comparison, cross_validation, evaluate, train, test, predict, diagrams
   models/             best_model.pkl, best_model_metadata.json, preprocessing_pipeline.pkl
   visualizations/     all EDA / evaluation PNG figures (300 dpi)
   results/            model_comparison.csv, test_metrics.json, classification reports, predictions, logs
@@ -56,9 +57,10 @@ scikit-learn pickle and must be loaded with the same versions.
 python train.py
 ```
 Loads `dataset/original_dataset.csv`, validates the target, cleans, creates the grouped stratified split, writes
-`dataset/Train.csv` and `dataset/test.csv`, runs EDA, tunes and compares all seven models, selects the best by validation
-macro-F1, refits it on the full training set, evaluates it once on the test set and saves the checkpoint, metadata,
-metrics and figures. Takes about 8 minutes on one CPU core. `python train.py --quick` is a fast smoke test
+`dataset/Train.csv` and `dataset/test.csv`, runs EDA, tunes all models, compares them on a validation split and with
+repeated grouped cross-validation, selects the best by cross-validated macro-F1, refits it on the full training set, evaluates it once on the test set and saves the checkpoint, metadata,
+metrics and figures. Takes about 20 minutes on a 20-thread machine (cross-validation runs in parallel;
+use `--jobs` and `--cv-repeats` to change that). `python train.py --quick` is a fast smoke test
 (do **not** use it for submission; it overwrites the model with a tiny one).
 
 ## 8. Model evaluation
@@ -72,8 +74,11 @@ Loads `models/best_model.pkl` and `dataset/test.csv`, prints all metrics and the
 ```bat
 streamlit run gui/app.py
 ```
-Opens http://localhost:8501. Fill Section A (patient information) and Section B (retinal biomarkers), click
-**Predict Visual Acuity Group**. The sidebar can load a real example record from `test.csv`.
+Run it from the project root so the theme in `.streamlit/config.toml` is applied. Opens http://localhost:8501.
+* **Predict:** enter patient and biomarker values (or load a real record from `test.csv`) and click
+  **Predict Visual Acuity Group**. A result is hidden as soon as any input changes.
+* **Model performance:** cross-validated comparison, confusion matrix of every model, test-set figures.
+* **Batch prediction:** upload a CSV; invalid rows are reported.
 
 ## 10. Making predictions from the command line
 ```bat
@@ -89,19 +94,25 @@ Neurosensory, RPE, IRF, SRF, SHRM, Drusenoid_PED, Serous_PED, Fibrovascular_PED`
 ```bat
 pytest -v
 ```
-31 tests: dataset/schema, cleaning, leakage (no eye overlap, scaler fitted on train only), missing values,
+41 tests: dataset/schema, cleaning, leakage (no eye overlap, scaler fitted on train only), missing values,
 checkpoint loading and metadata consistency, input validation, CLI, and headless GUI tests.
 
 ## 12. Expected output files
 `dataset/Train.csv`, `dataset/test.csv`, `models/best_model.pkl`, `models/best_model_metadata.json`,
-`models/preprocessing_pipeline.pkl`, `results/model_comparison.csv`, `results/test_metrics.json`,
+`models/preprocessing_pipeline.pkl`, `results/model_comparison.csv`, `results/cv_summary.csv`,
+`results/cv_fold_scores.csv`, `results/cv_confusion_matrices.csv`, `results/test_metrics.json`,
 `visualizations/*.png` (target_distribution, missing_values, correlation_heatmap, feature_distributions,
 confusion_matrix, classification_comparison, roc_curves, feature_importance, ...).
 
 ## 13. Results (from the actual run)
 Selected model: **Random Forest** (200 trees, depth 12, min leaf 5). Test set (23,069 visits from 644 unseen eyes):
 accuracy 0.541, balanced accuracy 0.494, macro-F1 0.487, weighted-F1 0.550, quadratic kappa 0.624,
-OvR macro ROC-AUC 0.770. See `results/model_comparison.csv` and the report for the full comparison and its caveats.
+OvR macro ROC-AUC 0.770.
+
+Repeated grouped cross-validation (training data): Random Forest 0.482, Ordinal Random Forest 0.479,
+XGBoost 0.478, Gradient Boosting 0.477, SVM 0.476, majority baseline 0.160 (macro-F1). The differences from
+the Random Forest are not statistically clear (p > 0.05) for the Ordinal Random Forest, XGBoost and SVM.
+See `results/cv_summary.csv`.
 
 ## 14. Regenerating the report
 ```bat

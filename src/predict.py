@@ -30,11 +30,19 @@ def validate_input(record: dict, schema: dict | None = None) -> pd.DataFrame:
     Raises ValueError listing *all* problems found.  Returns a 1-row DataFrame.
     """
     schema = schema or load_metadata()["input_schema"]
+    row, errors = _check_record(record, schema)
+    if errors:
+        raise ValueError("\n".join(errors))
+    return pd.DataFrame([row], columns=RAW_FEATURES)
+
+
+def _check_record(record: dict, schema: dict) -> tuple[dict, list]:
     errors, row = [], {}
     for feat in RAW_FEATURES:
         spec = schema[feat]
         val = record.get(feat)
-        if val is None or (isinstance(val, str) and val.strip() == ""):
+        if (val is None or (isinstance(val, str) and val.strip() == "")
+                or (isinstance(val, float) and math.isnan(val))):
             errors.append(f"'{feat}' is required.")
             continue
         if spec["type"] == "categorical":
@@ -58,9 +66,24 @@ def validate_input(record: dict, schema: dict | None = None) -> pd.DataFrame:
     unknown = set(record) - set(RAW_FEATURES)
     if unknown:
         errors.append(f"Unknown fields: {sorted(unknown)}")
-    if errors:
-        raise ValueError("\n".join(errors))
-    return pd.DataFrame([row], columns=RAW_FEATURES)
+    if all(row.get(b) == 0 for b in BIOMARKERS):
+        errors.append("All eight biomarker volumes are zero, which is not a usable OCT segmentation.")
+    return row, errors
+
+
+def input_warnings(record: dict, schema: dict) -> list:
+    """Non-blocking notes for values that are rare in the training data."""
+    notes = []
+    for feat in RAW_FEATURES:
+        spec = schema[feat]
+        if spec["type"] != "numeric" or "q005" not in spec:
+            continue
+        x = float(record[feat])
+        if x < spec["q005"] or x > spec["q995"]:
+            shown = f"{x:,.0f}" if spec.get("integer") else f"{x:,.1f}"
+            notes.append(f"'{feat}' = {shown} is outside the range covering 99% of training visits "
+                         f"({spec['q005']:,.0f} to {spec['q995']:,.0f}).")
+    return notes
 
 
 def predict_record(record: dict, model=None, metadata: dict | None = None) -> dict:
@@ -77,10 +100,29 @@ def predict_record(record: dict, model=None, metadata: dict | None = None) -> di
     }
 
 
-def predict_dataframe(df: pd.DataFrame, model=None) -> pd.DataFrame:
+def predict_dataframe(df: pd.DataFrame, model=None, metadata: dict | None = None) -> pd.DataFrame:
+    """Batch prediction.  Every row is validated; invalid rows get an 'error' message
+    and no prediction."""
+    missing = [c for c in RAW_FEATURES if c not in df.columns]
+    if missing:
+        raise ValueError(f"The file is missing required columns: {missing}")
+    metadata = metadata or load_metadata()
     model = model or load_model()
-    X = df[RAW_FEATURES]
-    proba = model.predict_proba(X)
+    schema = metadata["input_schema"]
+    rows, valid, messages = [], [], []
+    for record in df[RAW_FEATURES].to_dict("records"):
+        row, errors = _check_record(record, schema)
+        valid.append(not errors)
+        messages.append(" ".join(errors))
+        if not errors:
+            rows.append(row)
+    valid = np.array(valid, dtype=bool)
+    labels = np.full(len(df), None, dtype=object)
+    proba = np.full((len(df), len(CLASS_ORDER)), np.nan)
+    if rows:
+        proba[valid] = model.predict_proba(pd.DataFrame(rows, columns=RAW_FEATURES))
+        labels[valid] = [CLASS_ORDER[i] for i in proba[valid].argmax(1)]
     out = pd.DataFrame(proba, columns=[f"proba_{c}" for c in CLASS_ORDER], index=df.index)
-    out.insert(0, "predicted_grouped_VA", [CLASS_ORDER[i] for i in proba.argmax(1)])
+    out.insert(0, "predicted_grouped_VA", labels)
+    out["error"] = messages
     return out

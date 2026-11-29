@@ -1,0 +1,145 @@
+model,true,predicted,count
+Majority Baseline,0-35,0-35,0
+Majority Baseline,0-35,36-52,0
+Majority Baseline,0-35,53-69,0
+Majority Baseline,0-35,ge70,14156
+Majority Baseline,36-52,0-35,0
+Majority Baseline,36-52,36-52,0
+Majority Baseline,36-52,53-69,0
+Majority Baseline,36-52,ge70,10713
+Majority Baseline,53-69,0-35,0
+Majority Baseline,53-69,36-52,0
+Majority Baseline,53-69,53-69,0
+Majority Baseline,53-69,ge70,23948
+Majority Baseline,ge70,0-35,0
+Majority Baseline,ge70,36-52,0
+Majority Baseline,ge70,53-69,0
+Majority Baseline,ge70,ge70,43446
+Logistic Regression,0-35,0-35,9545
+Logistic Regression,0-35,36-52,2573
+Logistic Regression,0-35,53-69,1284
+Logistic Regression,0-35,ge70,754
+Logistic Regression,36-52,0-35,3817
+Logistic Regression,36-52,36-52,3072
+Logistic Regression,36-52,53-69,2115
+Logistic Regression,36-52,ge70,1709
+Logistic Regression,53-69,0-35,4279
+Logistic Regression,53-69,36-52,5321
+Logistic Regression,53-69,53-69,6838
+Logistic Regression,53-69,ge70,7510
+Logistic Regression,ge70,0-35,2317
+Logistic Regression,ge70,36-52,4693
+Logistic Regression,ge70,53-69,8351
+Logistic Regression,ge70,ge70,28085
+KNN,0-35,0-35,7560
+KNN,0-35,36-52,804
+KNN,0-35,53-69,2838
+KNN,0-35,ge70,2954
+KNN,36-52,0-35,2039
+KNN,36-52,36-52,788
+KNN,36-52,53-69,3338
+KNN,36-52,ge70,4548
+KNN,53-69,0-35,2013
+KNN,53-69,36-52,972
+KNN,53-69,53-69,6490
+KNN,53-69,ge70,14473
+KNN,ge70,0-35,1219
+KNN,ge70,36-52,600
+KNN,ge70,53-69,5368
+KNN,ge70,ge70,36259
+Decision Tree,0-35,0-35,8496
+Decision Tree,0-35,36-52,3286
+Decision Tree,0-35,53-69,1784
+Decision Tree,0-35,ge70,590
+Decision Tree,36-52,0-35,3150
+Decision Tree,36-52,36-52,3488
+Decision Tree,36-52,53-69,2733
+Decision Tree,36-52,ge70,1342
+Decision Tree,53-69,0-35,3339
+Decision Tree,53-69,36-52,6120
+Decision Tree,53-69,53-69,8090
+Decision Tree,53-69,ge70,6399
+Decision Tree,ge70,0-35,1930
+Decision Tree,ge70,36-52,5784
+Decision Tree,ge70,53-69,10889
+Decision Tree,ge70,ge70,24843
+Random Forest,0-35,0-35,8938
+Random Forest,0-35,36-52,2759
+Random Forest,0-35,53-69,1817
+Random Forest,0-35,ge70,642
+Random Forest,36-52,0-35,2972
+Random Forest,36-52,36-52,2988
+Random Forest,36-52,53-69,3200
+Random Forest,36-52,ge70,1553
+Random Forest,53-69,0-35,2786
+Random Forest,53-69,36-52,4417
+Random Forest,53-69,53-69,9100
+Random Forest,53-69,ge70,7645
+Random Forest,ge70,0-35,1427
+Random Forest,ge70,36-52,2944
+Random Forest,ge70,53-69,10137
+Random Forest,ge70,ge70,28938
+SVM (RBF),0-35,0-35,8504
+SVM (RBF),0-35,36-52,3557
+SVM (RBF),0-35,53-69,1503
+SVM (RBF),0-35,ge70,592
+SVM (RBF),36-52,0-35,2514
+SVM (RBF),36-52,36-52,4049
+SVM (RBF),36-52,53-69,2792
+SVM (RBF),36-52,ge70,1358
+SVM (RBF),53-69,0-35,2410
+SVM (RBF),53-69,36-52,6345
+SVM (RBF),53-69,53-69,8609
+SVM (RBF),53-69,ge70,6584
+SVM (RBF),ge70,0-35,1507
+SVM (RBF),ge70,36-52,4566
+SVM (RBF),ge70,53-69,10719
+SVM (RBF),ge70,ge70,26654
+Gradient Boosting,0-35,0-35,8904
+Gradient Boosting,0-35,36-52,3185
+Gradient Boosting,0-35,53-69,1497
+Gradient Boosting,0-35,ge70,570
+Gradient Boosting,36-52,0-35,3009
+Gradient Boosting,36-52,36-52,3593
+Gradient Boosting,36-52,53-69,2677
+Gradient Boosting,36-52,ge70,1434
+Gradient Boosting,53-69,0-35,2760
+Gradient Boosting,53-69,36-52,5790
+Gradient Boosting,53-69,53-69,8433
+Gradient Boosting,53-69,ge70,6965
+Gradient Boosting,ge70,0-35,1413
+Gradient Boosting,ge70,36-52,4192
+Gradient Boosting,ge70,53-69,10238
+Gradient Boosting,ge70,ge70,27603
+XGBoost,0-35,0-35,9071
+XGBoost,0-35,36-52,2990
+XGBoost,0-35,53-69,1470
+XGBoost,0-35,ge70,625
+XGBoost,36-52,0-35,3102
+XGBoost,36-52,36-52,3426
+XGBoost,36-52,53-69,2639
+XGBoost,36-52,ge70,1546
+XGBoost,53-69,0-35,2867
+XGBoost,53-69,36-52,5446
+XGBoost,53-69,53-69,8210
+XGBoost,53-69,ge70,7425
+XGBoost,ge70,0-35,1499
+XGBoost,ge70,36-52,4025
+XGBoost,ge70,53-69,9399
+XGBoost,ge70,ge70,28523
+Ordinal Random Forest,0-35,0-35,8756
+Ordinal Random Forest,0-35,36-52,3010
+Ordinal Random Forest,0-35,53-69,1716
+Ordinal Random Forest,0-35,ge70,674
+Ordinal Random Forest,36-52,0-35,2888
+Ordinal Random Forest,36-52,36-52,3145
+Ordinal Random Forest,36-52,53-69,3036
+Ordinal Random Forest,36-52,ge70,1644
+Ordinal Random Forest,53-69,0-35,2718
+Ordinal Random Forest,53-69,36-52,4610
+Ordinal Random Forest,53-69,53-69,8764
+Ordinal Random Forest,53-69,ge70,7856
+Ordinal Random Forest,ge70,0-35,1371
+Ordinal Random Forest,ge70,36-52,3251
+Ordinal Random Forest,ge70,53-69,9650
+Ordinal Random Forest,ge70,ge70,29174

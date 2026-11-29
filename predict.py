@@ -28,7 +28,7 @@ def main():
     meta = load_metadata()
     if a.csv:
         df = pd.read_csv(a.csv)
-        res = predict_dataframe(df)
+        res = predict_dataframe(df, metadata=meta)
         if a.out:
             res.to_csv(a.out, index=False)
             print(f"Saved {len(res)} predictions to {a.out}")
