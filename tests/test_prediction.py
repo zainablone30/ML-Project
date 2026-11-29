@@ -1,10 +1,12 @@
 import subprocess
 import sys
 
+import pandas as pd
 import pytest
 
-from src.config import ROOT
-from src.predict import load_metadata, predict_record, validate_input
+from src.config import BIOMARKERS, ROOT
+from src.predict import (input_warnings, load_metadata, predict_dataframe, predict_record,
+                         validate_input)
 
 
 def test_valid_record_predicts_with_probabilities(good_record):
@@ -57,6 +59,28 @@ def test_multiple_errors_reported_together(good_record):
     with pytest.raises(ValueError) as e:
         validate_input(bad)
     assert str(e.value).count("\n") >= 2
+
+
+def test_all_zero_biomarkers_rejected(good_record):
+    zeros = {b: 0 for b in BIOMARKERS}
+    with pytest.raises(ValueError, match="zero"):
+        validate_input(dict(good_record, **zeros))
+
+
+def test_unusual_value_gives_warning_not_error(good_record):
+    schema = load_metadata()["input_schema"]
+    assert input_warnings(good_record, schema) == []
+    unusual = dict(good_record, SHRM=schema["SHRM"]["q995"] * 1.2)
+    validate_input(unusual)
+    assert any("SHRM" in note for note in input_warnings(unusual, schema))
+
+
+def test_batch_prediction_flags_invalid_rows(good_record):
+    rows = pd.DataFrame([good_record, dict(good_record, SRF=-1), good_record])
+    out = predict_dataframe(rows)
+    assert out["predicted_grouped_VA"].notna().tolist() == [True, False, True]
+    assert "SRF" in out["error"].iloc[1]
+    assert out["predicted_grouped_VA"].iloc[0] == predict_record(good_record)["predicted_class"]
 
 
 def test_cli_predict_sample_runs():
