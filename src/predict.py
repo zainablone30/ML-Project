@@ -86,11 +86,20 @@ def input_warnings(record: dict, schema: dict) -> list:
     return notes
 
 
+CATBOOST_FEATURES = [
+    "Neurosensory", "RPE", "IRF", "SRF", "SHRM", "Drusenoid_PED", "Serous_PED", "Fibrovascular_PED",
+    "DaysSinceBaseline", "VisitNumber", "DaysChangeFill", "TotalFluid", "TotalPED", "FluidRatio",
+    "FluidRatioChange", "TotalFluidChange", "TotalPEDChange", "Eye", "FirstTreatedEye", "Gender",
+    "grouped_ethnicity", "grouped_age", "PreviousVA",
+]
+
+
 def predict_record(record: dict, model=None, metadata: dict | None = None) -> dict:
     """Predict the grouped_VA class for a single patient record."""
     metadata = metadata or load_metadata()
     model = model or load_model()
-    X = validate_input(record, metadata["input_schema"])
+    X = prepare_longitudinal_features(validate_input(record, metadata["input_schema"]))
+    X = X[CATBOOST_FEATURES].fillna(0)
     proba = model.predict_proba(X)[0]
     idx = int(np.argmax(proba))
     return {
@@ -120,9 +129,52 @@ def predict_dataframe(df: pd.DataFrame, model=None, metadata: dict | None = None
     labels = np.full(len(df), None, dtype=object)
     proba = np.full((len(df), len(CLASS_ORDER)), np.nan)
     if rows:
-        proba[valid] = model.predict_proba(pd.DataFrame(rows, columns=RAW_FEATURES))
+        batch = prepare_longitudinal_features(pd.DataFrame(rows, columns=RAW_FEATURES))
+        proba[valid] = model.predict_proba(batch[CATBOOST_FEATURES].fillna(0))
         labels[valid] = [CLASS_ORDER[i] for i in proba[valid].argmax(1)]
     out = pd.DataFrame(proba, columns=[f"proba_{c}" for c in CLASS_ORDER], index=df.index)
     out.insert(0, "predicted_grouped_VA", labels)
     out["error"] = messages
     return out
+
+
+def prepare_longitudinal_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Build the longitudinal fields used by the CatBoost checkpoint.
+
+    For real-time single-record predictions, missing history is represented by
+    neutral defaults.  Dataset/batch predictions use real eye history.
+    """
+    X = df.copy()
+    for col in BIOMARKERS:
+        if col not in X:
+            X[col] = 0.0
+
+    X["TotalFluid"] = X["IRF"].fillna(0) + X["SRF"].fillna(0)
+    X["TotalPED"] = (X["Drusenoid_PED"].fillna(0) + X["Serous_PED"].fillna(0)
+                     + X["Fibrovascular_PED"].fillna(0))
+    X["FluidRatio"] = X["TotalFluid"] / (X["Neurosensory"].fillna(0) + 1)
+
+    if "ID" in X:
+        X = X.sort_values(["ID", "DaysSinceBaseline"])
+        g = X.groupby("ID", sort=False)
+        X["PreviousVA"] = g["grouped_VA"].shift(1) if "grouped_VA" in X else g["PreviousVA"] if "PreviousVA" in X else np.nan
+        X["VisitNumber"] = g.cumcount() + 1
+        X["DaysChangeFill"] = g["DaysSinceBaseline"].diff().fillna(0)
+        X["FluidRatioChange"] = g["FluidRatio"].diff().fillna(0)
+        X["TotalFluidChange"] = g["TotalFluid"].diff().fillna(0)
+        X["TotalPEDChange"] = g["TotalPED"].diff().fillna(0)
+    else:
+        X["PreviousVA"] = X.get("PreviousVA", "Unknown")
+        X["VisitNumber"] = X.get("VisitNumber", 1)
+        X["DaysChangeFill"] = X.get("DaysChangeFill", 0)
+        X["FluidRatioChange"] = X.get("FluidRatioChange", 0)
+        X["TotalFluidChange"] = X.get("TotalFluidChange", 0)
+        X["TotalPEDChange"] = X.get("TotalPEDChange", 0)
+
+    cat_cols = ["Eye", "FirstTreatedEye", "Gender", "grouped_ethnicity", "grouped_age", "PreviousVA"]
+    for col in cat_cols:
+        if col not in X:
+            X[col] = "Unknown"
+        X[col] = X[col].fillna("Unknown").astype(str)
+
+    return X

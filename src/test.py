@@ -7,7 +7,7 @@ import pandas as pd
 from .config import CLASS_ORDER, RAW_FEATURES, RESULTS_DIR, TARGET, TEST_CSV, ID_COL
 from .data_loader import load_split
 from .evaluate import compute_metrics, plot_confusion_matrix, report_text
-from .predict import load_model, load_metadata
+from .predict import load_model, load_metadata, prepare_longitudinal_features, CATBOOST_FEATURES
 from .preprocessing import encode_target
 
 
@@ -15,9 +15,9 @@ def main():
     RESULTS_DIR.mkdir(exist_ok=True)
     meta = load_metadata()
     model = load_model()
-    test = load_split(TEST_CSV)
+    test = prepare_longitudinal_features(load_split(TEST_CSV))
     y = encode_target(test[TARGET])
-    proba = model.predict_proba(test[RAW_FEATURES])
+    proba = model.predict_proba(test[CATBOOST_FEATURES].fillna(0))
     pred = proba.argmax(1)
     m = compute_metrics(y, pred, proba)
     print(f"Model: {meta['model_name']}   |   test rows: {len(test):,}")

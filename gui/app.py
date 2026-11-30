@@ -320,7 +320,9 @@ def performance_tab():
             ui.card_title("Confusion matrix",
                           "Cross-validated predictions. Each row adds up to 100%.")
             names = matrices["model"].unique().tolist()
-            name = st.selectbox("Model", names, index=names.index(meta["model_name"]))
+            preferred = meta["model_name"] if meta["model_name"] in names else names[0]
+            name = st.selectbox("Model", names, index=names.index(preferred))
+
             st.altair_chart(ui.confusion_chart(matrices[matrices["model"] == name]),
                             width="stretch")
     with right, st.container(border=True, key="card_figures"):

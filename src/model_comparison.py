@@ -6,7 +6,7 @@ import pandas as pd
 from scipy.stats import loguniform
 from sklearn.base import clone
 from sklearn.dummy import DummyClassifier
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import RandomizedSearchCV, StratifiedGroupKFold
 from sklearn.neighbors import KNeighborsClassifier
@@ -60,6 +60,13 @@ def model_zoo(quick: bool = False) -> dict:
             {"clf__estimator__n_estimators": [100, 200],
              "clf__estimator__max_depth": [8, 12, 16, None],
              "clf__estimator__min_samples_leaf": [1, 5, 10]}, None, 6),
+        "Histogram Gradient Boosting": (
+            HistGradientBoostingClassifier(random_state=RS),
+            {"clf__max_iter": [250, 350, 500],
+             "clf__learning_rate": [0.03, 0.08, 0.12],
+             "clf__max_leaf_nodes": [15, 31, 63],
+             "clf__l2_regularization": [0.1, 1.0, 5.0]},
+            None, 8),
     }
     if quick:
         zoo = {k: (e, p, 3000 if cap is None else min(cap, 3000), 2)
