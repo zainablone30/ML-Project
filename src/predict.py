@@ -17,7 +17,7 @@ def load_metadata(path=METADATA_PATH) -> dict:
 
 
 def load_model(path=BEST_MODEL_PATH):
-    """Load the complete fitted pipeline (preprocessing + classifier)."""
+    """Load the fitted CatBoost classifier checkpoint."""
     key = str(path)
     if key not in _CACHE:
         _CACHE[key] = joblib.load(path)
@@ -146,35 +146,46 @@ def prepare_longitudinal_features(df: pd.DataFrame) -> pd.DataFrame:
     """
     X = df.copy()
     for col in BIOMARKERS:
-        if col not in X:
-            X[col] = 0.0
+        if col not in X.columns:
+            X.loc[:, col] = 0.0
 
-    X["TotalFluid"] = X["IRF"].fillna(0) + X["SRF"].fillna(0)
-    X["TotalPED"] = (X["Drusenoid_PED"].fillna(0) + X["Serous_PED"].fillna(0)
-                     + X["Fibrovascular_PED"].fillna(0))
-    X["FluidRatio"] = X["TotalFluid"] / (X["Neurosensory"].fillna(0) + 1)
+    X.loc[:, "TotalFluid"] = X["IRF"].fillna(0) + X["SRF"].fillna(0)
+    X.loc[:, "TotalPED"] = (X["Drusenoid_PED"].fillna(0) + X["Serous_PED"].fillna(0)
+                            + X["Fibrovascular_PED"].fillna(0))
+    X.loc[:, "FluidRatio"] = X["TotalFluid"] / (X["Neurosensory"].fillna(0) + 1)
 
-    if "ID" in X:
-        X = X.sort_values(["ID", "DaysSinceBaseline"])
+    if "ID" in X.columns:
+        X = X.sort_values(["ID", "DaysSinceBaseline"]).copy()
         g = X.groupby("ID", sort=False)
-        X["PreviousVA"] = g["grouped_VA"].shift(1) if "grouped_VA" in X else g["PreviousVA"] if "PreviousVA" in X else np.nan
-        X["VisitNumber"] = g.cumcount() + 1
-        X["DaysChangeFill"] = g["DaysSinceBaseline"].diff().fillna(0)
-        X["FluidRatioChange"] = g["FluidRatio"].diff().fillna(0)
-        X["TotalFluidChange"] = g["TotalFluid"].diff().fillna(0)
-        X["TotalPEDChange"] = g["TotalPED"].diff().fillna(0)
+        if "grouped_VA" in X.columns:
+            X.loc[:, "PreviousVA"] = g["grouped_VA"].shift(1)
+        elif "PreviousVA" in X.columns:
+            pass
+        else:
+            X.loc[:, "PreviousVA"] = np.nan
+        X.loc[:, "VisitNumber"] = g.cumcount() + 1
+        X.loc[:, "DaysChangeFill"] = g["DaysSinceBaseline"].diff().fillna(0)
+        X.loc[:, "FluidRatioChange"] = g["FluidRatio"].diff().fillna(0)
+        X.loc[:, "TotalFluidChange"] = g["TotalFluid"].diff().fillna(0)
+        X.loc[:, "TotalPEDChange"] = g["TotalPED"].diff().fillna(0)
     else:
-        X["PreviousVA"] = X.get("PreviousVA", "Unknown")
-        X["VisitNumber"] = X.get("VisitNumber", 1)
-        X["DaysChangeFill"] = X.get("DaysChangeFill", 0)
-        X["FluidRatioChange"] = X.get("FluidRatioChange", 0)
-        X["TotalFluidChange"] = X.get("TotalFluidChange", 0)
-        X["TotalPEDChange"] = X.get("TotalPEDChange", 0)
+        if "PreviousVA" not in X.columns:
+            X.loc[:, "PreviousVA"] = "Unknown"
+        if "VisitNumber" not in X.columns:
+            X.loc[:, "VisitNumber"] = 1
+        if "DaysChangeFill" not in X.columns:
+            X.loc[:, "DaysChangeFill"] = 0
+        if "FluidRatioChange" not in X.columns:
+            X.loc[:, "FluidRatioChange"] = 0
+        if "TotalFluidChange" not in X.columns:
+            X.loc[:, "TotalFluidChange"] = 0
+        if "TotalPEDChange" not in X.columns:
+            X.loc[:, "TotalPEDChange"] = 0
 
     cat_cols = ["Eye", "FirstTreatedEye", "Gender", "grouped_ethnicity", "grouped_age", "PreviousVA"]
     for col in cat_cols:
-        if col not in X:
-            X[col] = "Unknown"
-        X[col] = X[col].fillna("Unknown").astype(str)
+        if col not in X.columns:
+            X.loc[:, col] = "Unknown"
+        X.loc[:, col] = X[col].fillna("Unknown").astype(str)
 
     return X

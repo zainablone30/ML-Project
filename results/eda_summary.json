@@ -19,9 +19,9 @@
   "dtypes": {
     "ID": "int64",
     "DaysSinceBaseline": "int64",
-    "Eye": "str",
-    "FirstTreatedEye": "str",
-    "Gender": "str",
+    "Eye": "object",
+    "FirstTreatedEye": "object",
+    "Gender": "object",
     "Neurosensory": "float64",
     "RPE": "float64",
     "IRF": "float64",
@@ -30,9 +30,9 @@
     "Drusenoid_PED": "float64",
     "Serous_PED": "float64",
     "Fibrovascular_PED": "float64",
-    "grouped_ethnicity": "str",
-    "grouped_age": "str",
-    "grouped_VA": "str"
+    "grouped_ethnicity": "object",
+    "grouped_age": "object",
+    "grouped_VA": "object"
   },
   "missing_raw": {
     "ID": 0,

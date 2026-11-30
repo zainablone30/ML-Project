@@ -1,12 +1,14 @@
 [theme]
 base = "light"
-primaryColor = "#1C5CAB"
-backgroundColor = "#F5F7FA"
-secondaryBackgroundColor = "#EEF2F7"
-textColor = "#172536"
-borderColor = "#D6DEE8"
+primaryColor = "#176E66"
+backgroundColor = "#F3F2EC"
+secondaryBackgroundColor = "#ECF1EC"
+textColor = "#173344"
+borderColor = "#D8E0D9"
 showWidgetBorder = true
-baseRadius = "0.6rem"
+baseRadius = "0.7rem"
+font = "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif"
+baseFontSize = 15
 
 [client]
 toolbarMode = "minimal"

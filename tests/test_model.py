@@ -12,6 +12,7 @@ from src.cross_validation import corrected_p_value
 from src.estimators import OrdinalClassifier
 from src.evaluate import compute_metrics
 from src.preprocessing import build_pipeline, encode_target, grouped_split
+from src.predict import CATBOOST_FEATURES, prepare_longitudinal_features
 
 
 def test_checkpoint_files_exist():
@@ -21,20 +22,19 @@ def test_checkpoint_files_exist():
 
 def test_checkpoint_loads_independently_and_predicts():
     model = joblib.load(BEST_MODEL_PATH)
-    test = pd.read_csv(TEST_CSV).head(500)
-    proba = model.predict_proba(test[RAW_FEATURES])
+    test = prepare_longitudinal_features(pd.read_csv(TEST_CSV).head(500))
+    proba = model.predict_proba(test[CATBOOST_FEATURES].fillna(0))
     assert proba.shape == (500, len(CLASS_ORDER))
     assert np.allclose(proba.sum(1), 1.0, atol=1e-5)
-    assert np.array_equal(model.predict(test[RAW_FEATURES]), proba.argmax(1))
+    assert np.array_equal(model.predict(test[CATBOOST_FEATURES].fillna(0)).ravel(), proba.argmax(1))
 
 
-def test_saved_preprocessor_matches_pipeline_prefix():
-    model = joblib.load(BEST_MODEL_PATH)
+def test_saved_preprocessor_transforms_raw_features():
     prep = joblib.load(PREPROCESSOR_PATH)
     test = pd.read_csv(TEST_CSV).head(200)[RAW_FEATURES]
-    a = np.asarray(prep.transform(test), dtype=float)
-    b = np.asarray(model.named_steps["prep"].transform(test), dtype=float)
-    assert np.allclose(a, b)
+    transformed = np.asarray(prep.transform(test), dtype=float)
+    assert transformed.shape[0] == len(test)
+    assert np.isfinite(transformed).all()
 
 
 def test_metadata_is_consistent_with_checkpoint_on_test_set():
@@ -42,9 +42,9 @@ def test_metadata_is_consistent_with_checkpoint_on_test_set():
     assert meta["classes"] == CLASS_ORDER
     assert meta["raw_input_features"] == RAW_FEATURES
     model = joblib.load(BEST_MODEL_PATH)
-    test = pd.read_csv(TEST_CSV)
+    test = prepare_longitudinal_features(pd.read_csv(TEST_CSV))
     y = encode_target(test[TARGET])
-    proba = model.predict_proba(test[RAW_FEATURES])
+    proba = model.predict_proba(test[CATBOOST_FEATURES].fillna(0))
     m = compute_metrics(y, proba.argmax(1), proba)
     assert abs(m["f1_macro"] - meta["test_metrics"]["f1_macro"]) < 1e-6
     assert abs(m["accuracy"] - meta["test_metrics"]["accuracy"]) < 1e-6

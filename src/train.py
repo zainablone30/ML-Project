@@ -1,4 +1,4 @@
-"""End-to-end training pipeline (python train.py)."""
+"""End-to-end training pipeline (python -m src.train)."""
 from __future__ import annotations
 import argparse
 import json
@@ -10,6 +10,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import sklearn
+from catboost import CatBoostClassifier
 from sklearn.base import clone
 
 from . import eda
@@ -20,7 +21,9 @@ from .config import (AGE_ORDER, BEST_MODEL_PATH, BIOMARKERS, CATEGORICAL, AGE_CO
 from .data_loader import load_raw, validate_schema
 from .evaluate import (compute_metrics, plot_confusion_matrix, plot_feature_importance,
                        plot_model_comparison, plot_roc, report_text)
-from .model_comparison import compare_models, model_zoo, select_best, _stratified_rows
+from .model_comparison import (CATBOOST_CAT_INDICES, CATBOOST_NAME, compare_models, model_zoo,
+                               select_best, _stratified_rows)
+from .predict import CATBOOST_FEATURES, prepare_longitudinal_features
 from .preprocessing import clean_dataset, encode_target, grouped_split
 
 
@@ -42,11 +45,8 @@ def build_input_schema(train: pd.DataFrame) -> dict:
             schema[f] = {"type": "numeric", "min": lo, "max": hi,
                          "median": float(s.median()), "q05": float(s.quantile(.05)),
                          "q95": float(s.quantile(.95)),
-                         # 0th..100th percentile: places a new value within the training data
                          "percentiles": [float(v) for v in s.quantile(np.linspace(0, 1, 101))],
                          "q005": float(s.quantile(.005)), "q995": float(s.quantile(.995)),
-                         # hard validity limits: biomarkers are voxel counts (>= 0); allow
-                         # values up to 2x the training maximum before rejecting as implausible
                          "valid_min": 0.0 if f in BIOMARKERS else lo * 2 if lo < 0 else lo,
                          "valid_max": hi * 2.0, "integer": f == TIME_COL}
     return schema
@@ -107,19 +107,54 @@ def main(argv=None):
     print(f"\n      >>> Selected model: {best_name} (repeated-CV macro-F1 = "
           f"{cv_summary.loc[best_name, 'f1_macro']:.4f})")
 
+    is_catboost = best_name == CATBOOST_NAME
+
     print("[7/9] Refit selected model on the full training set, evaluate once on the test set")
-    cap = model_zoo(args.quick)[best_name][2]
-    ytr_full = encode_target(train[TARGET])
-    fit_idx = _stratified_rows(ytr_full, cap)
-    final = clone(fitted[best_name])
-    t0 = time.time()
-    final.fit(train[RAW_FEATURES].iloc[fit_idx], ytr_full[fit_idx])
-    fit_time = time.time() - t0
-    yte = encode_target(test[TARGET])
-    t0 = time.time()
-    proba = final.predict_proba(test[RAW_FEATURES])
-    pred = proba.argmax(1)
-    pred_time = time.time() - t0
+
+    if is_catboost:
+        # CatBoost: use longitudinal features, fit standalone model on ALL training data
+        train_long = prepare_longitudinal_features(train)
+        test_long = prepare_longitudinal_features(test)
+        ytr_full = encode_target(train_long[TARGET])
+        yte = encode_target(test_long[TARGET])
+
+        final = CatBoostClassifier(
+            **best_params[CATBOOST_NAME], loss_function="MultiClass",
+            cat_features=CATBOOST_CAT_INDICES, verbose=0,
+            random_seed=42, allow_writing_files=False,
+        )
+        t0 = time.time()
+        final.fit(train_long[CATBOOST_FEATURES].fillna(0), ytr_full)
+        fit_time = time.time() - t0
+
+        t0 = time.time()
+        proba = final.predict_proba(test_long[CATBOOST_FEATURES].fillna(0))
+        pred = proba.argmax(1)
+        pred_time = time.time() - t0
+
+        n_train_used = len(train_long)
+        classifier_class = "CatBoostClassifier"
+        engineered_names = CATBOOST_FEATURES
+    else:
+        # sklearn pipeline model: use RAW_FEATURES through the preprocessing pipeline
+        cap = model_zoo(args.quick)[best_name][2]
+        ytr_full = encode_target(train[TARGET])
+        fit_idx = _stratified_rows(ytr_full, cap)
+        final = clone(fitted[best_name])
+        t0 = time.time()
+        final.fit(train[RAW_FEATURES].iloc[fit_idx], ytr_full[fit_idx])
+        fit_time = time.time() - t0
+
+        yte = encode_target(test[TARGET])
+        t0 = time.time()
+        proba = final.predict_proba(test[RAW_FEATURES])
+        pred = proba.argmax(1)
+        pred_time = time.time() - t0
+
+        n_train_used = len(fit_idx)
+        classifier_class = type(final.named_steps["clf"]).__name__
+        engineered_names = [str(x) for x in final.named_steps["prep"].get_feature_names_out()]
+
     test_metrics = compute_metrics(yte, pred, proba)
     print("      TEST:", {k: round(v, 4) for k, v in test_metrics.items()})
     (RESULTS_DIR / "test_classification_report.txt").write_text(report_text(yte, pred))
@@ -128,15 +163,27 @@ def main(argv=None):
         RESULTS_DIR / "train_run_test_predictions.csv", index=False)
     plot_confusion_matrix(yte, pred, f"{best_name} (test set)")
     plot_roc(yte, proba, f"{best_name} (test set)")
-    imp = plot_feature_importance(final, test, yte, best_name)
-    imp.to_csv(RESULTS_DIR / "feature_importance.csv", index=False)
+
+    if not is_catboost:
+        imp = plot_feature_importance(final, test, yte, best_name)
+        imp.to_csv(RESULTS_DIR / "feature_importance.csv", index=False)
 
     print("[8/9] Saving checkpoint")
     joblib.dump(final, BEST_MODEL_PATH, compress=3)
-    joblib.dump(final.named_steps["prep"], PREPROCESSOR_PATH, compress=3)
+    if not is_catboost:
+        joblib.dump(final.named_steps["prep"], PREPROCESSOR_PATH, compress=3)
+
+    # Verify the saved checkpoint
     reloaded = joblib.load(BEST_MODEL_PATH)
-    assert np.array_equal(reloaded.predict(test[RAW_FEATURES]), final.predict(test[RAW_FEATURES])), \
-        "reloaded checkpoint disagrees with trained model"
+    if is_catboost:
+        test_X = prepare_longitudinal_features(test)[CATBOOST_FEATURES].fillna(0)
+        assert np.array_equal(reloaded.predict(test_X).astype(int),
+                              final.predict(test_X).astype(int)), \
+            "reloaded checkpoint disagrees with trained model"
+    else:
+        assert np.array_equal(reloaded.predict(test[RAW_FEATURES]),
+                              final.predict(test[RAW_FEATURES])), \
+            "reloaded checkpoint disagrees with trained model"
     print("      reloaded checkpoint reproduces predictions: OK")
 
     schema = build_input_schema(train)
@@ -144,13 +191,12 @@ def main(argv=None):
         "title": "Retinal Biomarker-Based Visual Acuity Group Classification",
         "model_name": best_name,
         "best_hyperparameters": best_params[best_name],
-        "classifier_class": type(final.named_steps["clf"]).__name__,
+        "classifier_class": classifier_class,
         "target": TARGET, "classes": CLASS_ORDER,
         "class_note": "grouped_VA = visual acuity in ETDRS letters; ordered worst->best",
         "raw_input_features": RAW_FEATURES,
         "input_schema": schema,
-        "engineered_feature_names": [str(x) for x in
-                                     final.named_steps["prep"].get_feature_names_out()],
+        "engineered_feature_names": engineered_names,
         "selection_rule": "highest mean macro-F1 over repeated grouped cross-validation "
                           "(ties within 0.002 -> balanced accuracy)",
         "cv_metrics": {k: float(v) for k, v in cv_summary.loc[best_name].dropna().items()},
@@ -159,7 +205,7 @@ def main(argv=None):
                                if isinstance(v, (int, float, np.floating, np.integer))},
         "test_metrics": test_metrics,
         "final_fit_time_s": fit_time, "test_predict_time_s": pred_time,
-        "n_training_rows_used": int(len(fit_idx)), "n_train_rows_available": int(len(train)),
+        "n_training_rows_used": int(n_train_used), "n_train_rows_available": int(len(train)),
         "n_test_rows": int(len(test)),
         "trained_at": datetime.now().isoformat(timespec="seconds"),
         "versions": {"python": platform.python_version(), "scikit_learn": sklearn.__version__,

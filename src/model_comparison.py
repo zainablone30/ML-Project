@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 import numpy as np
 import pandas as pd
+from catboost import CatBoostClassifier
 from scipy.stats import loguniform
 from sklearn.base import clone
 from sklearn.dummy import DummyClassifier
@@ -16,16 +17,26 @@ from sklearn.tree import DecisionTreeClassifier
 from .config import ID_COL, RANDOM_STATE, RAW_FEATURES, TARGET
 from .estimators import BalancedGradientBoosting, BalancedXGB, OrdinalClassifier
 from .evaluate import compute_metrics
+from .predict import CATBOOST_FEATURES, prepare_longitudinal_features
 from .preprocessing import build_pipeline, encode_target
 
 RS = RANDOM_STATE
 BASELINE = "Majority Baseline"
+CATBOOST_NAME = "CatBoost"
+
+CATBOOST_CAT_COLS = ["Eye", "FirstTreatedEye", "Gender", "grouped_ethnicity",
+                     "grouped_age", "PreviousVA"]
+CATBOOST_CAT_INDICES = [CATBOOST_FEATURES.index(c) for c in CATBOOST_CAT_COLS]
 
 
 def model_zoo(quick: bool = False) -> dict:
-    """name -> (estimator, param_distributions, max_final_fit_rows, n_iter)."""
+    """name -> (estimator, param_distributions, max_final_fit_rows, n_iter).
+
+    CatBoost is NOT included here because it uses a different feature set
+    (CATBOOST_FEATURES with longitudinal engineering, not the sklearn pipeline).
+    It is handled separately in compare_models().
+    """
     zoo = {
-        # reference point: always predicts the most frequent class
         BASELINE: (DummyClassifier(), {"clf__strategy": ["most_frequent"]}, None, 1),
         "Logistic Regression": (
             LogisticRegression(max_iter=300, class_weight="balanced", random_state=RS),
@@ -74,6 +85,18 @@ def model_zoo(quick: bool = False) -> dict:
     return zoo
 
 
+def catboost_search_space(quick: bool = False) -> tuple[dict, int]:
+    """Hyperparameter search space for CatBoost."""
+    space = {
+        "iterations": [300, 500, 700],
+        "depth": [3, 4, 5, 6],
+        "learning_rate": [0.05, 0.08, 0.1, 0.15],
+        "l2_leaf_reg": [1, 3, 5, 7],
+    }
+    n_iter = 3 if quick else 10
+    return space, n_iter
+
+
 def _stratified_rows(y, n, seed=RS):
     if n is None or n >= len(y):
         return np.arange(len(y))
@@ -86,18 +109,30 @@ def _stratified_rows(y, n, seed=RS):
     return np.array(sorted(idx))
 
 
+def _prepare_catboost_data(df: pd.DataFrame):
+    """Apply longitudinal feature engineering and return X, y, groups."""
+    long = prepare_longitudinal_features(df)
+    X = long[CATBOOST_FEATURES].fillna(0)
+    y = encode_target(long[TARGET])
+    groups = long[ID_COL].to_numpy()
+    return X, y, groups
+
+
 def compare_models(train: pd.DataFrame, val: pd.DataFrame, tune_rows: int = 15000,
                    quick: bool = False, log=print) -> tuple[pd.DataFrame, dict, dict]:
     """Tune every model with grouped CV on (a stratified subsample of) the training part,
     fit on the training part, evaluate on the validation part.
 
-    Returns (comparison dataframe, fitted pipelines, best params).  The test set is NOT touched.
+    Returns (comparison dataframe, fitted pipelines/models, best params).
+    The test set is NOT touched.
     """
     Xtr, ytr, gtr = train[RAW_FEATURES], encode_target(train[TARGET]), train[ID_COL].to_numpy()
     Xva, yva = val[RAW_FEATURES], encode_target(val[TARGET])
     sub = _stratified_rows(ytr, tune_rows if not quick else 3000)
     cv = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=RS)
     rows, fitted, best_params = [], {}, {}
+
+    # ── sklearn pipeline models ──
     for name, (est, space, cap, n_iter) in model_zoo(quick).items():
         log(f"\n=== {name} ===")
         pipe = build_pipeline(est)
@@ -131,6 +166,62 @@ def compare_models(train: pd.DataFrame, val: pd.DataFrame, tune_rows: int = 1500
         fitted[name] = final
         log(f"VAL: acc={met['accuracy']:.4f} bal_acc={met['balanced_accuracy']:.4f} "
             f"macroF1={met['f1_macro']:.4f} AUC={met['roc_auc_ovr_macro']:.4f} fit={t_fit:.0f}s")
+
+    # ── CatBoost (uses longitudinal features, not the sklearn preprocessing pipeline) ──
+    log(f"\n=== {CATBOOST_NAME} ===")
+    Xtr_cb, ytr_cb, gtr_cb = _prepare_catboost_data(train)
+    Xva_cb, yva_cb, _ = _prepare_catboost_data(val)
+    sub_cb = _stratified_rows(ytr_cb, tune_rows if not quick else 3000)
+
+    cb_space, cb_n_iter = catboost_search_space(quick)
+    from sklearn.model_selection import ParameterSampler
+    from sklearn.metrics import f1_score as _f1
+    rng = np.random.RandomState(RS)
+    best_cv_score, best_cb_params = -1.0, {}
+    cb_scores_std = 0.0
+    t0 = time.time()
+    for sampled in ParameterSampler(cb_space, n_iter=cb_n_iter, random_state=rng):
+        fold_scores = []
+        for tr_i, va_i in cv.split(Xtr_cb.iloc[sub_cb], ytr_cb[sub_cb], gtr_cb[sub_cb]):
+            cb_fold = CatBoostClassifier(
+                **sampled, loss_function="MultiClass", cat_features=CATBOOST_CAT_INDICES,
+                verbose=0, random_seed=RS, allow_writing_files=False,
+            )
+            cb_fold.fit(Xtr_cb.iloc[sub_cb].iloc[tr_i], ytr_cb[sub_cb][tr_i])
+            p = cb_fold.predict(Xtr_cb.iloc[sub_cb].iloc[va_i]).astype(int)
+            fold_scores.append(_f1(ytr_cb[sub_cb][va_i], p, average="macro", zero_division=0))
+        mean_score = float(np.mean(fold_scores))
+        if mean_score > best_cv_score:
+            best_cv_score = mean_score
+            best_cb_params = sampled
+            cb_scores_std = float(np.std(fold_scores, ddof=1))
+    t_tune = time.time() - t0
+    bp = {k: (v.item() if hasattr(v, "item") else v) for k, v in best_cb_params.items()}
+    best_params[CATBOOST_NAME] = bp
+    log(f"best params: {bp}  | CV macro-F1 = {best_cv_score:.4f} ({t_tune:.0f}s)")
+
+    final_cb = CatBoostClassifier(
+        **bp, loss_function="MultiClass", cat_features=CATBOOST_CAT_INDICES,
+        verbose=0, random_seed=RS, allow_writing_files=False,
+    )
+    t0 = time.time()
+    final_cb.fit(Xtr_cb, ytr_cb)
+    t_fit = time.time() - t0
+    t0 = time.time()
+    proba = final_cb.predict_proba(Xva_cb)
+    pred = proba.argmax(axis=1)
+    t_pred = time.time() - t0
+    met = compute_metrics(yva_cb, pred, proba)
+    met.update({"model": CATBOOST_NAME, "cv_f1_macro": best_cv_score,
+                "cv_f1_macro_std": cb_scores_std,
+                "tuning_time_s": t_tune, "final_fit_time_s": t_fit,
+                "predict_time_s": t_pred, "n_train_rows_final_fit": int(len(Xtr_cb)),
+                "n_tuning_rows": int(len(sub_cb))})
+    rows.append(met)
+    fitted[CATBOOST_NAME] = final_cb
+    log(f"VAL: acc={met['accuracy']:.4f} bal_acc={met['balanced_accuracy']:.4f} "
+        f"macroF1={met['f1_macro']:.4f} AUC={met['roc_auc_ovr_macro']:.4f} fit={t_fit:.0f}s")
+
     df = pd.DataFrame(rows).set_index("model")
     return df, fitted, best_params
 

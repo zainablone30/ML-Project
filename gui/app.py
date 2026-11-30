@@ -2,6 +2,7 @@
 import json
 import sys
 from bisect import bisect_left
+from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +17,7 @@ from src.config import (AGE_COL, CLASS_ORDER, RAW_FEATURES, RESULTS_DIR, TARGET,
 from src.predict import (input_warnings, load_metadata, load_model, predict_dataframe,
                          predict_record)
 
-st.set_page_config(page_title="Retinal Visual Acuity Prediction System", page_icon="👁️",
+st.set_page_config(page_title="Retinal Visual Acuity Prediction System", page_icon=":material/visibility:",
                    layout="wide")
 ui.inject_css()
 
@@ -139,6 +140,13 @@ def choice(feature: str):
                              width="stretch", format_func=lambda v: names.get(v, v))
 
 
+def days_input():
+    st.number_input(
+        LABELS[TIME_COL], step=1, key=f"in_{TIME_COL}",
+        help="Negative values are visits before the first injection.")
+    st.caption("Integer; may be negative.")
+
+
 def percentile_note(feature: str) -> str:
     points = schema[feature].get("percentiles")
     if not points:
@@ -165,7 +173,7 @@ def biomarker(feature: str):
 def input_column():
     if examples is not None:
         with st.container(border=True, key="card_examples"):
-            ui.card_title("Try a real record", "Unseen test-set visits. Loading one fills the form.")
+            ui.card_title("Try a real record", "Load a held-out test visit to explore the result.")
             pick, load = st.columns([3, 1], vertical_alignment="bottom")
             with pick:
                 st.selectbox(
@@ -176,85 +184,72 @@ def input_column():
             with load:
                 st.button("Load example", on_click=load_example, width="stretch")
 
-    with st.container(border=True, key="card_patient"):
-        ui.card_title("1 · Patient and visit")
-        left, right = st.columns(2)
-        with left:
-            st.number_input(
-                LABELS[TIME_COL], step=1, key=f"in_{TIME_COL}",
-                help="Negative values are visits before the first injection.")
-            choice("Eye")
-            choice("FirstTreatedEye")
-        with right:
-            choice("grouped_ethnicity")
-            choice("Gender")
-            choice(AGE_COL)
-
-    with st.container(border=True, key="card_biomarkers"):
-        ui.card_title("2 · OCT retinal biomarkers",
-                      "Segmented volume of each feature, in voxels.")
-        for title, features in BIOMARKER_GROUPS:
-            st.markdown(f"**{title}**")
-            for column, feature in zip(st.columns(len(features)), features):
+    with st.container(border=True, key="card_inputs"):
+        ui.card_title("Patient and visit", step="1")
+        # one row of columns per pair keeps the reading order when the columns stack on phones
+        for pair in [(TIME_COL, "Eye"), ("FirstTreatedEye", "Gender"),
+                     ("grouped_ethnicity", AGE_COL)]:
+            for column, feature in zip(st.columns(2), pair):
                 with column:
-                    biomarker(feature)
+                    if feature == TIME_COL:
+                        days_input()
+                    else:
+                        choice(feature)
 
-
-@st.cache_data
-def precision_by_class():
-    """How often each predicted group was correct on the held-out test set."""
-    d = read_results("train_run_test_predictions.csv")
-    if d is None:
-        return {}
-    return d.groupby("predicted").apply(lambda g: float((g["true"] == g.name).mean()),
-                                        include_groups=False).to_dict()
+        ui.rule()
+        ui.card_title("OCT retinal biomarkers", step="2", aside="Volumes in voxels")
+        for number, (title, features) in enumerate(BIOMARKER_GROUPS):
+            if number:
+                ui.rule()
+            ui.subhead(title)
+            for start in range(0, len(features), 2):
+                for column, feature in zip(st.columns(2), features[start:start + 2]):
+                    with column:
+                        biomarker(feature)
 
 
 def show_result(result: dict):
     output, inputs = result["output"], result["inputs"]
     label, probs = output["predicted_class"], output["probabilities"]
-    ui.result_headline(label)
+    ui.result_headline(label, probs[label])
     ui.acuity_scale(label)
-
-    ui.card_title("Model probabilities")
     ui.probability_bars(probs, label)
 
     ranked = sorted(probs, key=probs.get, reverse=True)
     margin = probs[ranked[0]] - probs[ranked[1]]
     if margin < 0.10:
-        st.warning(f"**Close call.** {ui.CLASS_LABEL[ranked[0]]} and "
-                   f"{ui.CLASS_LABEL[ranked[1]]} are only {margin * 100:.1f} points apart.",
-                   icon="⚖️")
-    precision = precision_by_class().get(label)
-    if precision is not None:
-        st.info(f"On unseen test visits, a **{ui.CLASS_LABEL[label]}** prediction was correct "
-                f"**{precision:.0%}** of the time.", icon="📊")
+        st.warning(f"**Close call.** {ui.CLASS_NAME[ranked[0]]} and "
+                   f"{ui.CLASS_NAME[ranked[1]].lower()} are only {margin * 100:.1f} points apart.")
 
     example = state.get("example")
     if example and example["inputs"] == inputs:
         truth = example["truth"]
+        recorded = f"**{ui.CLASS_NAME[truth]}** ({ui.CLASS_LABEL[truth]} letters)"
         if truth == label:
-            st.success(f"Recorded group for this test record: **{ui.CLASS_LABEL[truth]}**. "
-                       "The prediction matches.", icon="✅")
+            st.success(f"Recorded group for this test record: {recorded}. "
+                       "The prediction matches.")
         else:
-            st.error(f"Recorded group for this test record: **{ui.CLASS_LABEL[truth]}**. "
-                     "The prediction does not match.", icon="❌")
+            st.error(f"Recorded group for this test record: {recorded}. "
+                     "The prediction does not match.")
 
     for note in input_warnings(inputs, schema):
         name = note.split("'")[1]
-        st.warning(note.replace(f"'{name}'", f"**{LABELS[name]}**"), icon="⚠️")
+        st.warning(note.replace(f"'{name}'", f"**{LABELS[name]}**"))
 
     report = {"inputs": inputs, "prediction": output, "model": meta["model_name"]}
     st.download_button("Download result (JSON)", json.dumps(report, indent=2),
                        file_name="va_prediction.json", mime="application/json",
-                       on_click="ignore", width="stretch")
+                       on_click="ignore", width="stretch", key="download_result")
 
 
 def result_column():
     with st.container(border=True, key="card_result"):
+        ui.card_title("Prediction", f"{meta['model_name']} · four visual acuity groups",
+                      pill="ETDRS")
         st.button("Predict Visual Acuity Group", type="primary", on_click=run_prediction,
                   width="stretch")
         st.button("Reset form", on_click=reset_inputs, width="stretch")
+        ui.rule()
         inputs = current_inputs()
         result, error = state.get("result"), state.get("error")
         # A result or error is only shown for exactly the values it was computed from.
@@ -265,148 +260,257 @@ def result_column():
             show_result(result)
         elif result or error:
             st.info("**Inputs changed.** Press **Predict Visual Acuity Group** to update "
-                    "the result.", icon="🔄")
+                    "the result.")
         else:
             ui.empty_result()
 
 
 # ---------------------------------------------------------------- performance tab
-def performance_tab():
+def cv_results():
+    """Cross-validation summary indexed by model name, or None if the file is missing."""
     summary = read_results("cv_summary.csv")
-    st.subheader(f"Selected model: {meta['model_name']}")
-    st.caption(f"Held-out test set: {meta['n_test_rows']:,} visits from eyes never seen in "
-               "training. Arrows show the difference from always guessing the largest group.")
-    baseline = {"accuracy": None, "balanced_accuracy": 0.25, "f1_macro": None,
-                "quadratic_kappa": 0.0}
-    if summary is not None:
-        summary = summary.set_index("model")
-        if "Majority Baseline" in summary.index:
-            base = summary.loc["Majority Baseline"]
-            baseline = {k: float(base[k]) for k in baseline}
+    return None if summary is None else summary.set_index("model")
+
+
+def comparison_table(summary: pd.DataFrame):
+    name = meta["model_name"]
+    # The p-values are relative to the one model whose own p-value is blank.  That is not
+    # necessarily the saved model, so the reference is read from the file.
+    blank = summary.index[summary["p_value_vs_selected"].isna()].tolist()
+    reference = blank[0] if len(blank) == 1 else None
+    p_title = ("p-value vs selected" if reference == name
+               else f"p-value vs {reference}" if reference else "p-value")
+    columns = {"f1_macro": "Macro F1", "f1_macro_std": "Std. dev.",
+               "balanced_accuracy": "Balanced acc.", "accuracy": "Accuracy",
+               "quadratic_kappa": "Quadratic kappa", "ordinal_mae": "Ordinal error"}
+    table = summary.sort_values("f1_macro", ascending=False)
+    rows = []
+    for model_name, row in table.iterrows():
+        p = row["p_value_vs_selected"]
+        if pd.isna(p):
+            shown = ("selected" if model_name == name
+                     else "reference" if model_name == reference else "—")
+        else:
+            shown = "< 0.001" if p < 0.001 else f"{p:.3f}"
+        rows.append([model_name] + [f"{row[c]:.3f}" for c in columns] + [shown])
+    names = table.index.tolist()
+    ui.data_table(["Model", *columns.values(), p_title], rows,
+                  selected=names.index(name) if name in names else None)
+    compared = ("the selected model" if reference == name
+                else reference or "the reference model")
+    st.caption("Ordinal error: average number of groups between prediction and truth (lower "
+               "is better). p-value: corrected resampled t-test on macro-F1; above 0.05 "
+               f"means the difference from {compared} is not statistically clear.")
+
+
+def performance_tab():
+    name = meta["model_name"]
+    summary = cv_results()
+    in_cv = summary is not None and name in summary.index
+    ui.section_head("Evaluation", "Model performance",
+                    f"Selected model: {name} · Held-out test set: {meta['n_test_rows']:,} visits "
+                    "from IDs not used in training.")
+
+    # Always guessing one group gives these two scores on any data set with all four groups.
+    baseline = {"balanced_accuracy": 1 / len(CLASS_ORDER), "quadratic_kappa": 0.0}
     cards = [("Accuracy", "accuracy"), ("Balanced accuracy", "balanced_accuracy"),
              ("Macro F1", "f1_macro"), ("Quadratic kappa", "quadratic_kappa")]
-    for column, (title, key) in zip(st.columns(4), cards):
-        delta = None if baseline[key] is None else f"{metrics[key] - baseline[key]:+.3f}"
-        column.metric(title, f"{metrics[key]:.3f}", delta, border=True)
-
-    if summary is None:
-        st.warning("Cross-validation results were not found. Run `python train.py`.")
-        return
+    ui.metric_tiles([
+        (title, f"{metrics[key]:.3f}",
+         f"{metrics[key] - baseline[key]:+.3f} vs baseline" if key in baseline else "")
+        for title, key in cards])
+    ui.alert("These test metrics were measured with visit-history features that this app does "
+             "not supply, so they may not reflect predictions made here. Baseline means always "
+             "guessing a single group.")
 
     with st.container(border=True, key="card_cv"):
         ui.card_title("Model comparison",
-                      "Repeated 5-fold cross-validation on the training data, split by eye. "
-                      "The selected model is dark blue.")
-        st.altair_chart(ui.cv_chart(summary, meta["model_name"]), width="stretch")
-        table = summary[["f1_macro", "f1_macro_std", "balanced_accuracy", "accuracy",
-                         "quadratic_kappa", "ordinal_mae", "p_value_vs_selected"]]
-        table = table.sort_values("f1_macro", ascending=False)
-        table.columns = ["Macro F1", "Std. dev.", "Balanced acc.", "Accuracy",
-                         "Quadratic kappa", "Ordinal error", "p-value vs selected"]
-        p_values = table["p-value vs selected"].map(
-            lambda p: "selected" if pd.isna(p) else "< 0.001" if p < 0.001 else f"{p:.3f}")
-        table = table.apply(lambda column: column.map("{:.3f}".format))
-        table["p-value vs selected"] = p_values
-        table.index.name = "Model"
-        st.dataframe(table, width="stretch")
-        st.caption("Ordinal error: average number of groups between prediction and truth (lower "
-                   "is better). p-value: corrected resampled t-test on macro-F1; above 0.05 "
-                   "means the difference from the selected model is not statistically clear.")
+                      "Repeated 5-fold cross-validation on the training data, split by ID.")
+        if summary is None:
+            st.warning("Cross-validation results were not found.")
+        else:
+            if in_cv:
+                st.caption(f"The selected model, {name}, is highlighted.")
+            else:
+                ui.alert(f"Cross-validation results are not available for {name}, so no model "
+                         "is highlighted.")
+            st.altair_chart(ui.cv_chart(summary, name), width="stretch", theme=None)
+            comparison_table(summary)
 
-    matrices = read_results("cv_confusion_matrices.csv")
-    left, right = st.columns(2)
-    if matrices is not None:
-        with left, st.container(border=True, key="card_cm"):
-            ui.card_title("Confusion matrix",
-                          "Cross-validated predictions. Each row adds up to 100%.")
+    with st.container(key="stack_performance"):
+        left, right = st.columns(2)
+    with left, st.container(border=True, key="card_cm"):
+        ui.card_title("Confusion matrix",
+                      "Cross-validated predictions. Rows show the actual group and add up "
+                      "to 100%.")
+        matrices = read_results("cv_confusion_matrices.csv")
+        if matrices is None or matrices.empty:
+            st.warning("Cross-validated confusion matrices were not found.")
+        else:
             names = matrices["model"].unique().tolist()
-            preferred = meta["model_name"] if meta["model_name"] in names else names[0]
-            name = st.selectbox("Model", names, index=names.index(preferred))
-
-            st.altair_chart(ui.confusion_chart(matrices[matrices["model"] == name]),
-                            width="stretch")
+            preferred = name
+            if name not in names:
+                # fall back to the best cross-validated model that has a matrix
+                ranked = [] if summary is None else [
+                    m for m in summary.sort_values("f1_macro", ascending=False).index
+                    if m in names]
+                preferred = ranked[0] if ranked else names[0]
+                st.caption(f"Cross-validation results are not available for {name}. The matrix "
+                           "below is for the model chosen here.")
+            shown = st.selectbox("Model", names, index=names.index(preferred))
+            ui.confusion_matrix(matrices[matrices["model"] == shown])
     with right, st.container(border=True, key="card_figures"):
-        ui.card_title("Selected model on the test set")
+        ui.card_title("Diagnostic views", "Saved test-set figures from the project.")
         figures = {"Feature importance": "feature_importance.png",
                    "ROC curves": "roc_curves.png",
                    "Confusion matrix": "confusion_matrix.png"}
-        shown = st.segmented_control("Figure", list(figures), default="Feature importance",
-                                     required=True)
-        path = VIS_DIR / figures[shown]
+        view = st.segmented_control("Figure", list(figures), default="Feature importance",
+                                    required=True)
+        if not in_cv:
+            ui.alert(f"These saved figures may describe a model other than {name}. Check the "
+                     "model named in each image title.")
+        path = VIS_DIR / figures[view]
         if path.exists():
             st.image(str(path), width="stretch")
+        else:
+            st.caption("This figure has not been saved.")
 
 
 # ---------------------------------------------------------------- batch tab
 def batch_tab():
-    st.subheader("Predict many visits at once")
-    st.caption("Upload a CSV with one visit per row. Rows with invalid values are reported "
-               "and left without a prediction.")
-    template = pd.DataFrame([{f: default_value(f) for f in RAW_FEATURES}])
-    st.download_button("Download CSV template", template.to_csv(index=False),
-                       file_name="va_template.csv", mime="text/csv", on_click="ignore")
-    upload = st.file_uploader("CSV file", type="csv")
-    if upload is None:
+    ui.section_head("Multiple visits", "Predict many visits at once",
+                    "Upload a CSV with one visit per row. Rows with invalid values are reported "
+                    "and left without a prediction.")
+    note, download = st.columns([3, 1], vertical_alignment="center")
+    with note:
+        st.caption("Required columns follow the individual prediction form. Each row is "
+                   "predicted as a single visit with no history.")
+    with download:
+        template = pd.DataFrame([{f: default_value(f) for f in RAW_FEATURES}])
+        st.download_button("Download CSV template", template.to_csv(index=False),
+                           file_name="va_template.csv", mime="text/csv", on_click="ignore",
+                           width="stretch")
+    with st.container(border=True, key="card_upload"):
+        ui.upload_heading()
+        upload = st.file_uploader("CSV file", type="csv", label_visibility="collapsed")
+
+    data = predictions = None
+    if upload is not None:
+        try:
+            data = pd.read_csv(upload)
+            if data.empty:
+                raise ValueError("The file has no data rows.")
+            predictions = predict_dataframe(data, model=model, metadata=meta)
+        except (ValueError, UnicodeDecodeError) as exc:
+            st.error(f"Could not process the file: {exc}")
+
+    counts, full = ["—", "—", "—"], None
+    if predictions is not None:
+        good = predictions["predicted_grouped_VA"].notna()
+        counts = [f"{len(data):,}", f"{int(good.sum()):,}", f"{int((~good).sum()):,}"]
+        full = pd.concat([data, predictions], axis=1)
+    ui.metric_tiles([(title, value, "") for title, value in
+                     zip(["Rows", "Predicted", "Invalid"], counts)])
+
+    with st.container(border=True, key="card_batch_results"):
+        head, button = st.columns([3, 1], vertical_alignment="center")
+        with head:
+            ui.card_title("Results", "No results yet." if full is None
+                          else f"{upload.name} · {len(data):,} data rows")
+        with button:
+            st.download_button("Download predictions",
+                               "" if full is None else full.to_csv(index=False),
+                               file_name="va_predictions.csv", mime="text/csv", type="primary",
+                               on_click="ignore", disabled=full is None, width="stretch",
+                               key="download_predictions")
+        batch_table(data, predictions)
+        if full is not None and len(full) > 200:
+            st.caption("Showing the first 200 rows. The download contains all rows.")
+
+
+def batch_table(data, predictions):
+    """Preview of the first 200 rows: outcome first, then probabilities and the other inputs."""
+    headers = ["Row", "Days", "Visual acuity group", "Status"]
+    if predictions is None:
+        ui.data_table(headers, [], empty="Upload a CSV file to see predictions here.")
         return
-    try:
-        data = pd.read_csv(upload)
-        if data.empty:
-            raise ValueError("The file has no data rows.")
-        predictions = predict_dataframe(data, model=model, metadata=meta)
-    except (ValueError, UnicodeDecodeError) as exc:
-        st.error(f"Could not process the file: {exc}")
-        return
-    good = predictions["predicted_grouped_VA"].notna()
-    a, b, c = st.columns(3)
-    a.metric("Rows", f"{len(data):,}", border=True)
-    b.metric("Predicted", f"{int(good.sum()):,}", border=True)
-    c.metric("Invalid", f"{int((~good).sum()):,}", border=True)
-    full = pd.concat([data, predictions], axis=1)
-    results = predictions[["predicted_grouped_VA", "error"] +
-                          [f"proba_{c}" for c in CLASS_ORDER]]
-    preview = pd.concat([results, data], axis=1).head(200)
-    st.dataframe(preview, width="stretch", hide_index=True,
-                 column_config={"error": st.column_config.TextColumn("error", width="large")})
-    if len(full) > 200:
-        st.caption("Showing the first 200 rows. The download contains all rows.")
-    st.download_button("Download predictions", full.to_csv(index=False),
-                       file_name="va_predictions.csv", mime="text/csv", type="primary",
-                       on_click="ignore")
+    shown = data.head(200)
+    others = [i for i, column in enumerate(shown.columns) if column != TIME_COL]
+    headers += [f"Probability {ui.CLASS_LABEL[c]}" for c in CLASS_ORDER]
+    headers += [shown.columns[i] for i in others]
+    rows = []
+    for number in range(len(shown)):
+        outcome = predictions.iloc[number]
+        label = outcome["predicted_grouped_VA"]
+        valid = pd.notna(label)
+        days = shown[TIME_COL].iloc[number]
+        row = [number + 1, "—" if pd.isna(days) else days,
+               f"{ui.CLASS_NAME[label]} ({ui.CLASS_LABEL[label]})" if valid else "—",
+               "Predicted" if valid else outcome["error"]]
+        row += [f"{outcome[f'proba_{c}']:.1%}" if valid else "—" for c in CLASS_ORDER]
+        row += ["—" if pd.isna(shown.iat[number, i]) else shown.iat[number, i] for i in others]
+        rows.append(row)
+    ui.data_table(headers, rows)
 
 
 # ---------------------------------------------------------------- about tab
 def about_tab():
-    st.subheader("About this tool")
-    st.markdown(
-        f"The model estimates the visual acuity group (`{TARGET}`) of an eye treated for "
-        "neovascular age-related macular degeneration, from one OCT visit and basic patient "
-        "information.")
-    st.table(pd.DataFrame({"Group": [ui.CLASS_LABEL[c] for c in CLASS_ORDER],
-                           "Meaning": [ui.EXPLANATIONS[c] for c in CLASS_ORDER]})
-             .set_index("Group"))
-    st.markdown(f"""
-**Training data:** {meta['n_train_rows_available']:,} visits. Visits of one eye are never
-split between training and testing.
+    name = meta["model_name"]
+    summary = cv_results()
+    ui.section_head("Project information", "About this prototype",
+                    "What the model estimates and where it falls short.")
+    groups = ui.table_html(
+        ["ETDRS letters", "Group", "Approximate Snellen"],
+        [[ui.CLASS_LABEL[c], ui.CLASS_NAME[c], ui.SNELLEN[c]] for c in CLASS_ORDER])
+    if summary is not None and name in summary.index:
+        selection = f"The saved model is {name}. Selection rule: {meta['selection_rule']}."
+    else:
+        selection = (f"The saved model is {name}. Cross-validation results are not available "
+                     "for it.")
 
-**Model selection:** {meta['selection_rule']}.
-
-**Limitations**
-- Accuracy on unseen eyes is moderate ({metrics['accuracy']:.0%}); the 36–52 group is the hardest.
-- Data come from a single hospital and have not been validated elsewhere.
-- Earlier visits and earlier vision measurements are not used.
-- Probabilities are model scores that have not been calibrated.
-""")
+    with st.container(key="stack_about"):
+        left, right = st.columns([1.15, 0.85])
+    with left, st.container(border=True, key="card_purpose"):
+        ui.card_title("Purpose")
+        st.html(
+            '<div class="va-about"><p>This academic prototype estimates the visual acuity group '
+            f'(<code>{escape(TARGET)}</code>) of an eye treated for neovascular age-related '
+            'macular degeneration, using OCT biomarkers and patient information.</p>'
+            '<p>It is intended for demonstration and educational use.</p></div>')
+        ui.rule()
+        st.html(f'<div class="va-about"><h3>Visual acuity groups</h3>{groups}</div>')
+        ui.rule()
+        st.html(
+            '<div class="va-about"><h3>Training data</h3>'
+            f"<p>{meta['n_train_rows_available']:,} training visits were available and "
+            f"{meta['n_test_rows']:,} visits were held out for testing. Data is split by ID, so "
+            "the same ID is never in both parts. One ID can contain both eyes.</p>"
+            f"<h3>Model selection</h3><p>{escape(selection)}</p></div>")
+    with right, st.container(border=True, key="card_limits"):
+        ui.card_title("Limitations")
+        ui.alert(f"Moderate accuracy: {metrics['accuracy']:.0%} on held-out test visits, "
+                 "measured with visit-history features the app does not supply.")
+        st.html(
+            '<div class="va-about"><ul>'
+            '<li>The app sends one visit with no history. Previous-visit inputs, including the '
+            'previous visual acuity group and changes since the last visit, use default values.'
+            '</li><li>Test metrics for these app conditions are not reported.</li>'
+            '<li>Data comes from a single hospital and has not been validated elsewhere.</li>'
+            '<li>Predicted probabilities are not calibrated.</li></ul>'
+            '<p>Predictions are estimates and may not represent an individual patient&#x27;s '
+            'outcome.</p></div>')
 
 
 # ---------------------------------------------------------------- page
 ui.header("Retinal Visual Acuity Prediction System",
           "Estimate the visual acuity group from OCT retinal biomarkers and patient information.",
-          "Academic prototype")
+          "Academic prototype", "Retinal imaging · ML research")
 tab_predict, tab_performance, tab_batch, tab_about = st.tabs(
     ["Predict", "Model performance", "Batch prediction", "About"])
 
 with tab_predict:
-    form_side, result_side = st.columns([1.55, 1], gap="medium")
+    with st.container(key="stack_predict"):
+        form_side, result_side = st.columns([1.45, 0.95], gap="medium")
     with form_side:
         input_column()
     with result_side:
