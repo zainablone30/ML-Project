@@ -17,7 +17,7 @@ PREPROCESSOR_PATH = MODELS_DIR / "preprocessing_pipeline.pkl"
 METADATA_PATH = MODELS_DIR / "best_model_metadata.json"
 
 TARGET = "grouped_VA"
-ID_COL = "ID"  # eye identifier -> used ONLY for grouped splitting, never as a feature
+ID_COL = "ID"  # eye identifier -> used for grouped splitting and longitudinal feature computation
 
 # Ordered from worst to best visual acuity (ETDRS letters). Index == encoded label.
 CLASS_ORDER = ["0-35", "36-52", "53-69", "ge70"]
@@ -34,6 +34,8 @@ TIME_COL = "DaysSinceBaseline"
 # Raw model inputs (exactly what the GUI / predict.py ask for)
 RAW_FEATURES = [TIME_COL, "Eye", "FirstTreatedEye", "Gender", "grouped_ethnicity",
                 AGE_COL] + BIOMARKERS
+
+PIPELINE_FEATURES = [ID_COL] + RAW_FEATURES
 
 RANDOM_STATE = 42
 TEST_SIZE_FOLDS = 5   # 1 of 5 grouped folds -> 20 % test

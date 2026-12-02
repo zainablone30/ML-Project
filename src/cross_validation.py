@@ -7,18 +7,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from catboost import CatBoostClassifier
 from joblib import Parallel, delayed
 from scipy.stats import t as student_t
 from sklearn.base import clone
 from sklearn.metrics import confusion_matrix
 from sklearn.model_selection import StratifiedGroupKFold
 
-from .config import CLASS_ORDER, ID_COL, RANDOM_STATE, RAW_FEATURES, RESULTS_DIR, TARGET, VIS_DIR
+from .config import CLASS_ORDER, ID_COL, PIPELINE_FEATURES, RANDOM_STATE, RAW_FEATURES, RESULTS_DIR, TARGET, VIS_DIR
 from .evaluate import DPI, LABELS, compute_metrics
-from .model_comparison import (CATBOOST_CAT_INDICES, CATBOOST_NAME, _stratified_rows,
-                               catboost_search_space, model_zoo, select_best)
-from .predict import CATBOOST_FEATURES, prepare_longitudinal_features
+from .model_comparison import _stratified_rows, model_zoo, select_best
 from .preprocessing import build_pipeline, encode_target
 
 CV_METRICS = ["f1_macro", "balanced_accuracy", "accuracy", "precision_macro",
@@ -37,18 +34,6 @@ def _fit_one(pipe, X, y, train_idx, test_idx, cap):
     return compute_metrics(y[test_idx], pred), pred
 
 
-def _fit_catboost(params, cat_indices, X, y, train_idx, test_idx):
-    """Fit CatBoost on one CV fold (no row cap — CatBoost handles large data well)."""
-    cb = CatBoostClassifier(
-        **params, loss_function="MultiClass", cat_features=cat_indices,
-        verbose=0, random_seed=RANDOM_STATE, allow_writing_files=False,
-    )
-    cb.fit(X.iloc[train_idx], y[train_idx])
-    proba = cb.predict_proba(X.iloc[test_idx])
-    pred = proba.argmax(axis=1)
-    return compute_metrics(y[test_idx], pred), pred
-
-
 def corrected_p_value(diff: np.ndarray, folds: int) -> float:
     """Corrected resampled t-test (Nadeau & Bengio, 2003) on paired fold differences."""
     n = len(diff)
@@ -62,29 +47,16 @@ def corrected_p_value(diff: np.ndarray, folds: int) -> float:
 def run_cross_validation(train: pd.DataFrame, best_params: dict, repeats: int = 3, folds: int = 5,
                          quick: bool = False, jobs: int = -1, log=print) -> pd.DataFrame:
     """Evaluate every tuned model on the same grouped folds of the training data."""
-    X, y = train[RAW_FEATURES], encode_target(train[TARGET])
+    X, y = train[PIPELINE_FEATURES], encode_target(train[TARGET])
     groups = train[ID_COL].to_numpy()
-
-    # Precompute longitudinal features for CatBoost
-    train_long = prepare_longitudinal_features(train)
-    X_cb = train_long[CATBOOST_FEATURES].fillna(0)
-    y_cb = encode_target(train_long[TARGET])
-    groups_cb = train_long[ID_COL].to_numpy()
 
     splits = []
     for r in range(repeats):
         cv = StratifiedGroupKFold(n_splits=folds, shuffle=True, random_state=RANDOM_STATE + r)
         splits += [(r, k, tr, te) for k, (tr, te) in enumerate(cv.split(X, y, groups))]
 
-    # CatBoost splits (same random seeds, but on the sorted longitudinal data)
-    splits_cb = []
-    for r in range(repeats):
-        cv = StratifiedGroupKFold(n_splits=folds, shuffle=True, random_state=RANDOM_STATE + r)
-        splits_cb += [(r, k, tr, te) for k, (tr, te) in enumerate(cv.split(X_cb, y_cb, groups_cb))]
-
     records, matrices = [], {}
 
-    # ── sklearn pipeline models ──
     for name, (est, _, cap, _) in model_zoo(quick).items():
         pipe = build_pipeline(est).set_params(**best_params[name])
         results = Parallel(n_jobs=jobs)(
@@ -98,22 +70,6 @@ def run_cross_validation(train: pd.DataFrame, best_params: dict, repeats: int = 
         matrices[name] = confusion_matrix(y, oof, labels=LABELS)
         f1 = [met["f1_macro"] for met, _ in results]
         log(f"      {name:24s} macro-F1 = {np.mean(f1):.4f} +/- {np.std(f1, ddof=1):.4f}")
-
-    # ── CatBoost ──
-    if CATBOOST_NAME in best_params:
-        cb_params = best_params[CATBOOST_NAME]
-        results_cb = Parallel(n_jobs=jobs)(
-            delayed(_fit_catboost)(cb_params, CATBOOST_CAT_INDICES, X_cb, y_cb, tr, te)
-            for _, _, tr, te in splits_cb)
-        oof_cb = np.full(len(y_cb), -1)
-        for (r, k, _, te), (met, pred) in zip(splits_cb, results_cb):
-            records.append({"model": CATBOOST_NAME, "repeat": r + 1, "fold": k + 1,
-                            **{m: met[m] for m in CV_METRICS}})
-            if r == 0:
-                oof_cb[te] = pred
-        matrices[CATBOOST_NAME] = confusion_matrix(y_cb, oof_cb, labels=LABELS)
-        f1 = [met["f1_macro"] for met, _ in results_cb]
-        log(f"      {CATBOOST_NAME:24s} macro-F1 = {np.mean(f1):.4f} +/- {np.std(f1, ddof=1):.4f}")
 
     scores = pd.DataFrame(records)
     grouped = scores.groupby("model", sort=False)[CV_METRICS]

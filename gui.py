@@ -1,4 +1,4 @@
-"""Flask GUI — serves the design HTML wired to the real CatBoost model."""
+"""Flask GUI — serves the design HTML wired to the trained model."""
 import json
 import io
 import csv
@@ -13,8 +13,8 @@ from flask import Flask, request, jsonify, send_from_directory, Response
 
 from src.config import (BEST_MODEL_PATH, METADATA_PATH, CLASS_ORDER, BIOMARKERS,
                         RAW_FEATURES, TARGET, TEST_CSV)
-from src.predict import (load_model, load_metadata, prepare_longitudinal_features,
-                         CATBOOST_FEATURES, _check_record, input_warnings)
+from src.predict import (load_model, load_metadata,
+                         _check_record, input_warnings)
 
 app = Flask(__name__, static_folder="design", static_url_path="")
 
@@ -72,8 +72,7 @@ def api_predict():
         return jsonify({"ok": False, "errors": errors})
 
     X = pd.DataFrame([row], columns=RAW_FEATURES)
-    X = prepare_longitudinal_features(X)
-    proba = model.predict_proba(X[CATBOOST_FEATURES].fillna(0))[0]
+    proba = model.predict_proba(X)[0]
     idx = int(np.argmax(proba))
     predicted = CLASS_ORDER[idx]
     confidence = float(proba[idx])
@@ -166,9 +165,8 @@ def api_batch():
             })
 
     if valid_rows:
-        batch = prepare_longitudinal_features(
-            pd.DataFrame(valid_rows, columns=RAW_FEATURES))
-        probas = model.predict_proba(batch[CATBOOST_FEATURES].fillna(0))
+        batch = pd.DataFrame(valid_rows, columns=RAW_FEATURES)
+        probas = model.predict_proba(batch)
         preds = probas.argmax(axis=1)
         for j, vi in enumerate(valid_indices):
             results[vi]["predicted"] = CLASS_NAMES[CLASS_ORDER[int(preds[j])]]

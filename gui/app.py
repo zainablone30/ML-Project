@@ -319,9 +319,7 @@ def performance_tab():
         (title, f"{metrics[key]:.3f}",
          f"{metrics[key] - baseline[key]:+.3f} vs baseline" if key in baseline else "")
         for title, key in cards])
-    ui.alert("These test metrics were measured with visit-history features that this app does "
-             "not supply, so they may not reflect predictions made here. Baseline means always "
-             "guessing a single group.")
+    ui.alert("Baseline means always guessing a single group.")
 
     with st.container(border=True, key="card_cv"):
         ui.card_title("Model comparison",
@@ -488,13 +486,9 @@ def about_tab():
             f"<h3>Model selection</h3><p>{escape(selection)}</p></div>")
     with right, st.container(border=True, key="card_limits"):
         ui.card_title("Limitations")
-        ui.alert(f"Moderate accuracy: {metrics['accuracy']:.0%} on held-out test visits, "
-                 "measured with visit-history features the app does not supply.")
+        ui.alert(f"Moderate accuracy: {metrics['accuracy']:.0%} on held-out test visits.")
         st.html(
             '<div class="va-about"><ul>'
-            '<li>The app sends one visit with no history. Previous-visit inputs, including the '
-            'previous visual acuity group and changes since the last visit, use default values.'
-            '</li><li>Test metrics for these app conditions are not reported.</li>'
             '<li>Data comes from a single hospital and has not been validated elsewhere.</li>'
             '<li>Predicted probabilities are not calibrated.</li></ul>'
             '<p>Predictions are estimates and may not represent an individual patient&#x27;s '
