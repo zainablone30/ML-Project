@@ -6,13 +6,12 @@ import pandas as pd
 import pytest
 from sklearn.linear_model import LogisticRegression
 
-from src.config import (BEST_MODEL_PATH, CLASS_ORDER, METADATA_PATH, PREPROCESSOR_PATH,
-                        RAW_FEATURES, RESULTS_DIR, TARGET, TEST_CSV)
+from src.config import (BEST_MODEL_PATH, CLASS_ORDER, METADATA_PATH, PIPELINE_FEATURES,
+                        PREPROCESSOR_PATH, RAW_FEATURES, RESULTS_DIR, TARGET, TEST_CSV)
 from src.cross_validation import corrected_p_value
 from src.estimators import OrdinalClassifier
 from src.evaluate import compute_metrics
 from src.preprocessing import build_pipeline, encode_target, grouped_split
-from src.predict import CATBOOST_FEATURES, prepare_longitudinal_features
 
 
 def test_checkpoint_files_exist():
@@ -22,11 +21,11 @@ def test_checkpoint_files_exist():
 
 def test_checkpoint_loads_independently_and_predicts():
     model = joblib.load(BEST_MODEL_PATH)
-    test = prepare_longitudinal_features(pd.read_csv(TEST_CSV).head(500))
-    proba = model.predict_proba(test[CATBOOST_FEATURES].fillna(0))
+    test = pd.read_csv(TEST_CSV).head(500)
+    proba = model.predict_proba(test[PIPELINE_FEATURES])
     assert proba.shape == (500, len(CLASS_ORDER))
     assert np.allclose(proba.sum(1), 1.0, atol=1e-5)
-    assert np.array_equal(model.predict(test[CATBOOST_FEATURES].fillna(0)).ravel(), proba.argmax(1))
+    assert np.array_equal(model.predict(test[PIPELINE_FEATURES]).ravel(), proba.argmax(1))
 
 
 def test_saved_preprocessor_transforms_raw_features():
@@ -42,9 +41,9 @@ def test_metadata_is_consistent_with_checkpoint_on_test_set():
     assert meta["classes"] == CLASS_ORDER
     assert meta["raw_input_features"] == RAW_FEATURES
     model = joblib.load(BEST_MODEL_PATH)
-    test = prepare_longitudinal_features(pd.read_csv(TEST_CSV))
+    test = pd.read_csv(TEST_CSV)
     y = encode_target(test[TARGET])
-    proba = model.predict_proba(test[CATBOOST_FEATURES].fillna(0))
+    proba = model.predict_proba(test[PIPELINE_FEATURES])
     m = compute_metrics(y, proba.argmax(1), proba)
     assert abs(m["f1_macro"] - meta["test_metrics"]["f1_macro"]) < 1e-6
     assert abs(m["accuracy"] - meta["test_metrics"]["accuracy"]) < 1e-6
@@ -60,10 +59,10 @@ def test_pipeline_trains_end_to_end_on_small_sample(clean):
     tr, te = grouped_split(clean)
     tr, te = tr.sample(1500, random_state=0), te.sample(500, random_state=0)
     pipe = build_pipeline(LogisticRegression(max_iter=200, class_weight="balanced"))
-    pipe.fit(tr[RAW_FEATURES], encode_target(tr[TARGET]))
-    pred = pipe.predict(te[RAW_FEATURES])
+    pipe.fit(tr[PIPELINE_FEATURES], encode_target(tr[TARGET]))
+    pred = pipe.predict(te[PIPELINE_FEATURES])
     assert set(pred) <= {0, 1, 2, 3}
-    m = compute_metrics(encode_target(te[TARGET]), pred, pipe.predict_proba(te[RAW_FEATURES]))
+    m = compute_metrics(encode_target(te[TARGET]), pred, pipe.predict_proba(te[PIPELINE_FEATURES]))
     assert 0 <= m["f1_macro"] <= 1
 
 

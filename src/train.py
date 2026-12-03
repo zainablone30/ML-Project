@@ -10,20 +10,18 @@ import joblib
 import numpy as np
 import pandas as pd
 import sklearn
-from catboost import CatBoostClassifier
 from sklearn.base import clone
 
 from . import eda
 from .cross_validation import run_cross_validation
 from .config import (AGE_ORDER, BEST_MODEL_PATH, BIOMARKERS, CATEGORICAL, AGE_COL, CLASS_ORDER,
-                     METADATA_PATH, MODELS_DIR, PREPROCESSOR_PATH, RAW_FEATURES, RESULTS_DIR,
+                     METADATA_PATH, MODELS_DIR, PIPELINE_FEATURES, PREPROCESSOR_PATH,
+                     RAW_FEATURES, RESULTS_DIR,
                      TARGET, TEST_CSV, TIME_COL, TRAIN_CSV, VIS_DIR, ID_COL)
 from .data_loader import load_raw, validate_schema
 from .evaluate import (compute_metrics, plot_confusion_matrix, plot_feature_importance,
                        plot_model_comparison, plot_roc, report_text)
-from .model_comparison import (CATBOOST_CAT_INDICES, CATBOOST_NAME, compare_models, model_zoo,
-                               select_best, _stratified_rows)
-from .predict import CATBOOST_FEATURES, prepare_longitudinal_features
+from .model_comparison import compare_models, model_zoo, select_best, _stratified_rows
 from .preprocessing import clean_dataset, encode_target, grouped_split
 
 
@@ -107,53 +105,25 @@ def main(argv=None):
     print(f"\n      >>> Selected model: {best_name} (repeated-CV macro-F1 = "
           f"{cv_summary.loc[best_name, 'f1_macro']:.4f})")
 
-    is_catboost = best_name == CATBOOST_NAME
-
     print("[7/9] Refit selected model on the full training set, evaluate once on the test set")
 
-    if is_catboost:
-        # CatBoost: use longitudinal features, fit standalone model on ALL training data
-        train_long = prepare_longitudinal_features(train)
-        test_long = prepare_longitudinal_features(test)
-        ytr_full = encode_target(train_long[TARGET])
-        yte = encode_target(test_long[TARGET])
+    cap = model_zoo(args.quick)[best_name][2]
+    ytr_full = encode_target(train[TARGET])
+    fit_idx = _stratified_rows(ytr_full, cap)
+    final = clone(fitted[best_name])
+    t0 = time.time()
+    final.fit(train[PIPELINE_FEATURES].iloc[fit_idx], ytr_full[fit_idx])
+    fit_time = time.time() - t0
 
-        final = CatBoostClassifier(
-            **best_params[CATBOOST_NAME], loss_function="MultiClass",
-            cat_features=CATBOOST_CAT_INDICES, verbose=0,
-            random_seed=42, allow_writing_files=False,
-        )
-        t0 = time.time()
-        final.fit(train_long[CATBOOST_FEATURES].fillna(0), ytr_full)
-        fit_time = time.time() - t0
+    yte = encode_target(test[TARGET])
+    t0 = time.time()
+    proba = final.predict_proba(test[PIPELINE_FEATURES])
+    pred = proba.argmax(1)
+    pred_time = time.time() - t0
 
-        t0 = time.time()
-        proba = final.predict_proba(test_long[CATBOOST_FEATURES].fillna(0))
-        pred = proba.argmax(1)
-        pred_time = time.time() - t0
-
-        n_train_used = len(train_long)
-        classifier_class = "CatBoostClassifier"
-        engineered_names = CATBOOST_FEATURES
-    else:
-        # sklearn pipeline model: use RAW_FEATURES through the preprocessing pipeline
-        cap = model_zoo(args.quick)[best_name][2]
-        ytr_full = encode_target(train[TARGET])
-        fit_idx = _stratified_rows(ytr_full, cap)
-        final = clone(fitted[best_name])
-        t0 = time.time()
-        final.fit(train[RAW_FEATURES].iloc[fit_idx], ytr_full[fit_idx])
-        fit_time = time.time() - t0
-
-        yte = encode_target(test[TARGET])
-        t0 = time.time()
-        proba = final.predict_proba(test[RAW_FEATURES])
-        pred = proba.argmax(1)
-        pred_time = time.time() - t0
-
-        n_train_used = len(fit_idx)
-        classifier_class = type(final.named_steps["clf"]).__name__
-        engineered_names = [str(x) for x in final.named_steps["prep"].get_feature_names_out()]
+    n_train_used = len(fit_idx)
+    classifier_class = type(final.named_steps["clf"]).__name__
+    engineered_names = [str(x) for x in final.named_steps["prep"].get_feature_names_out()]
 
     test_metrics = compute_metrics(yte, pred, proba)
     print("      TEST:", {k: round(v, 4) for k, v in test_metrics.items()})
@@ -164,26 +134,18 @@ def main(argv=None):
     plot_confusion_matrix(yte, pred, f"{best_name} (test set)")
     plot_roc(yte, proba, f"{best_name} (test set)")
 
-    if not is_catboost:
-        imp = plot_feature_importance(final, test, yte, best_name)
-        imp.to_csv(RESULTS_DIR / "feature_importance.csv", index=False)
+    imp = plot_feature_importance(final, test, yte, best_name)
+    imp.to_csv(RESULTS_DIR / "feature_importance.csv", index=False)
 
     print("[8/9] Saving checkpoint")
     joblib.dump(final, BEST_MODEL_PATH, compress=3)
-    if not is_catboost:
-        joblib.dump(final.named_steps["prep"], PREPROCESSOR_PATH, compress=3)
+    joblib.dump(final.named_steps["prep"], PREPROCESSOR_PATH, compress=3)
 
     # Verify the saved checkpoint
     reloaded = joblib.load(BEST_MODEL_PATH)
-    if is_catboost:
-        test_X = prepare_longitudinal_features(test)[CATBOOST_FEATURES].fillna(0)
-        assert np.array_equal(reloaded.predict(test_X).astype(int),
-                              final.predict(test_X).astype(int)), \
-            "reloaded checkpoint disagrees with trained model"
-    else:
-        assert np.array_equal(reloaded.predict(test[RAW_FEATURES]),
-                              final.predict(test[RAW_FEATURES])), \
-            "reloaded checkpoint disagrees with trained model"
+    assert np.array_equal(reloaded.predict(test[PIPELINE_FEATURES]),
+                          final.predict(test[PIPELINE_FEATURES])), \
+        "reloaded checkpoint disagrees with trained model"
     print("      reloaded checkpoint reproduces predictions: OK")
 
     schema = build_input_schema(train)

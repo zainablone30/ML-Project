@@ -12,7 +12,7 @@ from sklearn.metrics import (accuracy_score, balanced_accuracy_score, classifica
                              recall_score, roc_auc_score, roc_curve, auc)
 from sklearn.preprocessing import label_binarize
 
-from .config import CLASS_ORDER, RAW_FEATURES, VIS_DIR
+from .config import CLASS_ORDER, PIPELINE_FEATURES, RAW_FEATURES, VIS_DIR
 
 LABELS = list(range(len(CLASS_ORDER)))
 DPI = 300
@@ -114,10 +114,11 @@ def plot_feature_importance(pipe, X, y, title, fname="feature_importance.png",
     """Permutation importance on the *raw* input columns (post-hoc interpretation only)."""
     rng = np.random.RandomState(seed)
     idx = rng.choice(len(X), size=min(n_rows, len(X)), replace=False)
-    Xs, ys = X.iloc[idx][RAW_FEATURES], np.asarray(y)[idx]
+    feats = PIPELINE_FEATURES if all(c in X.columns for c in PIPELINE_FEATURES) else RAW_FEATURES
+    Xs, ys = X.iloc[idx][feats], np.asarray(y)[idx]
     r = permutation_importance(pipe, Xs, ys, scoring="f1_macro", n_repeats=5,
                                random_state=seed, n_jobs=1)
-    imp = pd.DataFrame({"feature": RAW_FEATURES, "importance": r.importances_mean,
+    imp = pd.DataFrame({"feature": feats, "importance": r.importances_mean,
                         "std": r.importances_std}).sort_values("importance", ascending=False)
     fig, ax = plt.subplots(figsize=(8.5, 6.5))
     ax.barh(imp["feature"][::-1], imp["importance"][::-1], xerr=imp["std"][::-1], color="#2e86c1")

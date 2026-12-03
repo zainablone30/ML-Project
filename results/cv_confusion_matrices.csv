@@ -15,163 +15,147 @@ Majority Baseline,ge70,0-35,0
 Majority Baseline,ge70,36-52,0
 Majority Baseline,ge70,53-69,0
 Majority Baseline,ge70,ge70,43446
-Logistic Regression,0-35,0-35,8981
-Logistic Regression,0-35,36-52,3069
-Logistic Regression,0-35,53-69,1344
-Logistic Regression,0-35,ge70,762
-Logistic Regression,36-52,0-35,3602
-Logistic Regression,36-52,36-52,3251
-Logistic Regression,36-52,53-69,2130
-Logistic Regression,36-52,ge70,1730
-Logistic Regression,53-69,0-35,4031
-Logistic Regression,53-69,36-52,5769
-Logistic Regression,53-69,53-69,6623
-Logistic Regression,53-69,ge70,7525
-Logistic Regression,ge70,0-35,2274
-Logistic Regression,ge70,36-52,5189
-Logistic Regression,ge70,53-69,8272
-Logistic Regression,ge70,ge70,27711
-KNN,0-35,0-35,6543
-KNN,0-35,36-52,1658
-KNN,0-35,53-69,2975
-KNN,0-35,ge70,2980
-KNN,36-52,0-35,1924
-KNN,36-52,36-52,1434
-KNN,36-52,53-69,3071
-KNN,36-52,ge70,4284
-KNN,53-69,0-35,2445
-KNN,53-69,36-52,2206
-KNN,53-69,53-69,6878
-KNN,53-69,ge70,12419
-KNN,ge70,0-35,1668
-KNN,ge70,36-52,1931
-KNN,ge70,53-69,8071
-KNN,ge70,ge70,31776
-Decision Tree,0-35,0-35,7102
-Decision Tree,0-35,36-52,5003
-Decision Tree,0-35,53-69,1209
-Decision Tree,0-35,ge70,842
-Decision Tree,36-52,0-35,2443
-Decision Tree,36-52,36-52,4496
-Decision Tree,36-52,53-69,2019
-Decision Tree,36-52,ge70,1755
-Decision Tree,53-69,0-35,2698
-Decision Tree,53-69,36-52,7828
-Decision Tree,53-69,53-69,5862
-Decision Tree,53-69,ge70,7560
-Decision Tree,ge70,0-35,1589
-Decision Tree,ge70,36-52,7456
-Decision Tree,ge70,53-69,8866
-Decision Tree,ge70,ge70,25535
-Random Forest,0-35,0-35,9019
-Random Forest,0-35,36-52,2317
-Random Forest,0-35,53-69,1922
-Random Forest,0-35,ge70,898
-Random Forest,36-52,0-35,3186
-Random Forest,36-52,36-52,2499
-Random Forest,36-52,53-69,3110
-Random Forest,36-52,ge70,1918
-Random Forest,53-69,0-35,3288
-Random Forest,53-69,36-52,3866
-Random Forest,53-69,53-69,8257
-Random Forest,53-69,ge70,8537
-Random Forest,ge70,0-35,1636
-Random Forest,ge70,36-52,2725
-Random Forest,ge70,53-69,9791
-Random Forest,ge70,ge70,29294
-SVM (RBF),0-35,0-35,8258
-SVM (RBF),0-35,36-52,3883
-SVM (RBF),0-35,53-69,1254
-SVM (RBF),0-35,ge70,761
-SVM (RBF),36-52,0-35,2787
-SVM (RBF),36-52,36-52,4008
-SVM (RBF),36-52,53-69,2373
-SVM (RBF),36-52,ge70,1545
-SVM (RBF),53-69,0-35,2983
-SVM (RBF),53-69,36-52,6575
-SVM (RBF),53-69,53-69,7431
-SVM (RBF),53-69,ge70,6959
-SVM (RBF),ge70,0-35,1681
-SVM (RBF),ge70,36-52,5423
-SVM (RBF),ge70,53-69,9735
-SVM (RBF),ge70,ge70,26607
-Gradient Boosting,0-35,0-35,8618
-Gradient Boosting,0-35,36-52,3203
-Gradient Boosting,0-35,53-69,1687
-Gradient Boosting,0-35,ge70,648
-Gradient Boosting,36-52,0-35,2861
-Gradient Boosting,36-52,36-52,3612
-Gradient Boosting,36-52,53-69,2684
-Gradient Boosting,36-52,ge70,1556
-Gradient Boosting,53-69,0-35,2844
-Gradient Boosting,53-69,36-52,5856
-Gradient Boosting,53-69,53-69,8056
-Gradient Boosting,53-69,ge70,7192
-Gradient Boosting,ge70,0-35,1468
-Gradient Boosting,ge70,36-52,4753
-Gradient Boosting,ge70,53-69,10008
-Gradient Boosting,ge70,ge70,27217
-XGBoost,0-35,0-35,8580
-XGBoost,0-35,36-52,2667
-XGBoost,0-35,53-69,2023
-XGBoost,0-35,ge70,886
-XGBoost,36-52,0-35,2800
-XGBoost,36-52,36-52,2880
-XGBoost,36-52,53-69,3114
-XGBoost,36-52,ge70,1919
-XGBoost,53-69,0-35,2754
-XGBoost,53-69,36-52,4330
-XGBoost,53-69,53-69,8452
-XGBoost,53-69,ge70,8412
-XGBoost,ge70,0-35,1434
-XGBoost,ge70,36-52,3254
-XGBoost,ge70,53-69,9645
-XGBoost,ge70,ge70,29113
-Ordinal Random Forest,0-35,0-35,8974
-Ordinal Random Forest,0-35,36-52,1903
-Ordinal Random Forest,0-35,53-69,1929
-Ordinal Random Forest,0-35,ge70,1350
-Ordinal Random Forest,36-52,0-35,3083
-Ordinal Random Forest,36-52,36-52,1943
-Ordinal Random Forest,36-52,53-69,3008
-Ordinal Random Forest,36-52,ge70,2679
-Ordinal Random Forest,53-69,0-35,3169
-Ordinal Random Forest,53-69,36-52,2821
-Ordinal Random Forest,53-69,53-69,7237
-Ordinal Random Forest,53-69,ge70,10721
-Ordinal Random Forest,ge70,0-35,1554
-Ordinal Random Forest,ge70,36-52,1884
-Ordinal Random Forest,ge70,53-69,7906
-Ordinal Random Forest,ge70,ge70,32102
-Histogram Gradient Boosting,0-35,0-35,8015
-Histogram Gradient Boosting,0-35,36-52,1189
-Histogram Gradient Boosting,0-35,53-69,2822
-Histogram Gradient Boosting,0-35,ge70,2130
-Histogram Gradient Boosting,36-52,0-35,2446
-Histogram Gradient Boosting,36-52,36-52,1061
-Histogram Gradient Boosting,36-52,53-69,3474
-Histogram Gradient Boosting,36-52,ge70,3732
-Histogram Gradient Boosting,53-69,0-35,2378
-Histogram Gradient Boosting,53-69,36-52,1296
-Histogram Gradient Boosting,53-69,53-69,7150
-Histogram Gradient Boosting,53-69,ge70,13124
-Histogram Gradient Boosting,ge70,0-35,1141
-Histogram Gradient Boosting,ge70,36-52,803
-Histogram Gradient Boosting,ge70,53-69,6427
-Histogram Gradient Boosting,ge70,ge70,35075
-CatBoost,0-35,0-35,9277
-CatBoost,0-35,36-52,703
-CatBoost,0-35,53-69,2383
-CatBoost,0-35,ge70,1793
-CatBoost,36-52,0-35,2181
-CatBoost,36-52,36-52,2105
-CatBoost,36-52,53-69,3410
-CatBoost,36-52,ge70,3017
-CatBoost,53-69,0-35,2032
-CatBoost,53-69,36-52,927
-CatBoost,53-69,53-69,9839
-CatBoost,53-69,ge70,11150
-CatBoost,ge70,0-35,1164
-CatBoost,ge70,36-52,470
-CatBoost,ge70,53-69,5150
-CatBoost,ge70,ge70,36662
+Logistic Regression,0-35,0-35,9523
+Logistic Regression,0-35,36-52,2596
+Logistic Regression,0-35,53-69,1315
+Logistic Regression,0-35,ge70,722
+Logistic Regression,36-52,0-35,3822
+Logistic Regression,36-52,36-52,3039
+Logistic Regression,36-52,53-69,2165
+Logistic Regression,36-52,ge70,1687
+Logistic Regression,53-69,0-35,4202
+Logistic Regression,53-69,36-52,5349
+Logistic Regression,53-69,53-69,6930
+Logistic Regression,53-69,ge70,7467
+Logistic Regression,ge70,0-35,2308
+Logistic Regression,ge70,36-52,4594
+Logistic Regression,ge70,53-69,8416
+Logistic Regression,ge70,ge70,28128
+KNN,0-35,0-35,6717
+KNN,0-35,36-52,1085
+KNN,0-35,53-69,3400
+KNN,0-35,ge70,2954
+KNN,36-52,0-35,1839
+KNN,36-52,36-52,944
+KNN,36-52,53-69,3669
+KNN,36-52,ge70,4261
+KNN,53-69,0-35,2019
+KNN,53-69,36-52,1316
+KNN,53-69,53-69,7294
+KNN,53-69,ge70,13319
+KNN,ge70,0-35,1253
+KNN,ge70,36-52,1037
+KNN,ge70,53-69,7341
+KNN,ge70,ge70,33815
+Decision Tree,0-35,0-35,8194
+Decision Tree,0-35,36-52,3545
+Decision Tree,0-35,53-69,1814
+Decision Tree,0-35,ge70,603
+Decision Tree,36-52,0-35,2911
+Decision Tree,36-52,36-52,3458
+Decision Tree,36-52,53-69,2908
+Decision Tree,36-52,ge70,1436
+Decision Tree,53-69,0-35,2893
+Decision Tree,53-69,36-52,5441
+Decision Tree,53-69,53-69,8764
+Decision Tree,53-69,ge70,6850
+Decision Tree,ge70,0-35,1550
+Decision Tree,ge70,36-52,4508
+Decision Tree,ge70,53-69,11593
+Decision Tree,ge70,ge70,25795
+Random Forest,0-35,0-35,8967
+Random Forest,0-35,36-52,2671
+Random Forest,0-35,53-69,1896
+Random Forest,0-35,ge70,622
+Random Forest,36-52,0-35,2971
+Random Forest,36-52,36-52,2939
+Random Forest,36-52,53-69,3220
+Random Forest,36-52,ge70,1583
+Random Forest,53-69,0-35,2794
+Random Forest,53-69,36-52,4271
+Random Forest,53-69,53-69,9149
+Random Forest,53-69,ge70,7734
+Random Forest,ge70,0-35,1370
+Random Forest,ge70,36-52,2867
+Random Forest,ge70,53-69,10236
+Random Forest,ge70,ge70,28973
+SVM (RBF),0-35,0-35,8699
+SVM (RBF),0-35,36-52,2499
+SVM (RBF),0-35,53-69,2419
+SVM (RBF),0-35,ge70,539
+SVM (RBF),36-52,0-35,3889
+SVM (RBF),36-52,36-52,2339
+SVM (RBF),36-52,53-69,3398
+SVM (RBF),36-52,ge70,1087
+SVM (RBF),53-69,0-35,5744
+SVM (RBF),53-69,36-52,4058
+SVM (RBF),53-69,53-69,9441
+SVM (RBF),53-69,ge70,4705
+SVM (RBF),ge70,0-35,7208
+SVM (RBF),ge70,36-52,3915
+SVM (RBF),ge70,53-69,13103
+SVM (RBF),ge70,ge70,19220
+Gradient Boosting,0-35,0-35,8919
+Gradient Boosting,0-35,36-52,3178
+Gradient Boosting,0-35,53-69,1491
+Gradient Boosting,0-35,ge70,568
+Gradient Boosting,36-52,0-35,3042
+Gradient Boosting,36-52,36-52,3548
+Gradient Boosting,36-52,53-69,2712
+Gradient Boosting,36-52,ge70,1411
+Gradient Boosting,53-69,0-35,2820
+Gradient Boosting,53-69,36-52,5713
+Gradient Boosting,53-69,53-69,8549
+Gradient Boosting,53-69,ge70,6866
+Gradient Boosting,ge70,0-35,1445
+Gradient Boosting,ge70,36-52,4252
+Gradient Boosting,ge70,53-69,10093
+Gradient Boosting,ge70,ge70,27656
+XGBoost,0-35,0-35,8832
+XGBoost,0-35,36-52,3223
+XGBoost,0-35,53-69,1520
+XGBoost,0-35,ge70,581
+XGBoost,36-52,0-35,2883
+XGBoost,36-52,36-52,3639
+XGBoost,36-52,53-69,2752
+XGBoost,36-52,ge70,1439
+XGBoost,53-69,0-35,2614
+XGBoost,53-69,36-52,5572
+XGBoost,53-69,53-69,8532
+XGBoost,53-69,ge70,7230
+XGBoost,ge70,0-35,1397
+XGBoost,ge70,36-52,3925
+XGBoost,ge70,53-69,9612
+XGBoost,ge70,ge70,28512
+Ordinal Random Forest,0-35,0-35,8695
+Ordinal Random Forest,0-35,36-52,3213
+Ordinal Random Forest,0-35,53-69,1613
+Ordinal Random Forest,0-35,ge70,635
+Ordinal Random Forest,36-52,0-35,2880
+Ordinal Random Forest,36-52,36-52,3462
+Ordinal Random Forest,36-52,53-69,2810
+Ordinal Random Forest,36-52,ge70,1561
+Ordinal Random Forest,53-69,0-35,2784
+Ordinal Random Forest,53-69,36-52,5400
+Ordinal Random Forest,53-69,53-69,8156
+Ordinal Random Forest,53-69,ge70,7608
+Ordinal Random Forest,ge70,0-35,1347
+Ordinal Random Forest,ge70,36-52,3976
+Ordinal Random Forest,ge70,53-69,9782
+Ordinal Random Forest,ge70,ge70,28341
+Histogram Gradient Boosting,0-35,0-35,8342
+Histogram Gradient Boosting,0-35,36-52,1253
+Histogram Gradient Boosting,0-35,53-69,2794
+Histogram Gradient Boosting,0-35,ge70,1767
+Histogram Gradient Boosting,36-52,0-35,2584
+Histogram Gradient Boosting,36-52,36-52,1046
+Histogram Gradient Boosting,36-52,53-69,3795
+Histogram Gradient Boosting,36-52,ge70,3288
+Histogram Gradient Boosting,53-69,0-35,2285
+Histogram Gradient Boosting,53-69,36-52,1419
+Histogram Gradient Boosting,53-69,53-69,8070
+Histogram Gradient Boosting,53-69,ge70,12174
+Histogram Gradient Boosting,ge70,0-35,1248
+Histogram Gradient Boosting,ge70,36-52,767
+Histogram Gradient Boosting,ge70,53-69,6512
+Histogram Gradient Boosting,ge70,ge70,34919

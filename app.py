@@ -1,4 +1,4 @@
-"""Streamlit GUI — connects to the saved CatBoost model for real predictions."""
+"""Streamlit GUI — connects to the saved model for real predictions."""
 import json
 import math
 import joblib
@@ -8,8 +8,8 @@ import streamlit as st
 
 from src.config import (BEST_MODEL_PATH, METADATA_PATH, CLASS_ORDER, BIOMARKERS,
                         RAW_FEATURES, TARGET)
-from src.predict import (load_model, load_metadata, prepare_longitudinal_features,
-                         CATBOOST_FEATURES, validate_input, input_warnings, _check_record)
+from src.predict import (load_model, load_metadata,
+                         validate_input, input_warnings, _check_record)
 
 CLASS_LABELS = {
     "0-35": "Severely reduced (0–35 ETDRS letters)",
@@ -102,9 +102,7 @@ with tab_predict:
                     st.error(e)
             else:
                 X = validate_input(record, schema)
-                X = prepare_longitudinal_features(X)
-                X_pred = X[CATBOOST_FEATURES].fillna(0)
-                proba = model.predict_proba(X_pred)[0]
+                proba = model.predict_proba(X)[0]
                 idx = int(np.argmax(proba))
                 predicted_class = CLASS_ORDER[idx]
                 confidence = float(proba[idx])
@@ -161,9 +159,7 @@ with tab_batch:
                                         "error": "; ".join(errors)})
                     else:
                         X = pd.DataFrame([row], columns=RAW_FEATURES)
-                        X = prepare_longitudinal_features(X)
-                        X_pred = X[CATBOOST_FEATURES].fillna(0)
-                        proba = model.predict_proba(X_pred)[0]
+                        proba = model.predict_proba(X)[0]
                         idx = int(np.argmax(proba))
                         results.append({"row": i, "predicted": CLASS_ORDER[idx],
                                         "confidence": float(proba[idx]), "error": ""})
@@ -236,7 +232,7 @@ information.
 | ≥70 | Good | 6/12 or better |
 
 **Limitations:**
-- Accuracy is ~62% on held-out test visits
+- Accuracy is ~54% on held-out test visits
 - Data comes from a single hospital
 - Model probabilities are not calibrated
 - Academic prototype

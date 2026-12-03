@@ -6,7 +6,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from .config import (BEST_MODEL_PATH, CLASS_ORDER, METADATA_PATH, RAW_FEATURES)
+from .config import (BEST_MODEL_PATH, BIOMARKERS, CLASS_ORDER, METADATA_PATH, RAW_FEATURES)
 
 _CACHE: dict = {}
 
@@ -17,7 +17,7 @@ def load_metadata(path=METADATA_PATH) -> dict:
 
 
 def load_model(path=BEST_MODEL_PATH):
-    """Load the fitted CatBoost classifier checkpoint."""
+    """Load the fitted sklearn pipeline checkpoint."""
     key = str(path)
     if key not in _CACHE:
         _CACHE[key] = joblib.load(path)
@@ -127,15 +127,3 @@ def predict_dataframe(df: pd.DataFrame, model=None, metadata: dict | None = None
     out.insert(0, "predicted_grouped_VA", labels)
     out["error"] = messages
     return out
-
-
-def prepare_longitudinal_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Build the longitudinal fields used by the CatBoost checkpoint.
-
-    For real-time single-record predictions, missing history is represented by
-    neutral defaults.  Dataset/batch predictions use real eye history.
-    """
-            X.loc[:, col] = "Unknown"
-        X.loc[:, col] = X[col].fillna("Unknown").astype(str)
-
-    return X

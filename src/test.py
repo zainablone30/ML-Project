@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from .config import CLASS_ORDER, RAW_FEATURES, RESULTS_DIR, TARGET, TEST_CSV, ID_COL
+from .config import CLASS_ORDER, PIPELINE_FEATURES, RAW_FEATURES, RESULTS_DIR, TARGET, TEST_CSV, ID_COL
 from .data_loader import load_split
 from .evaluate import compute_metrics, plot_confusion_matrix, report_text
 from .predict import load_model, load_metadata
@@ -17,7 +17,7 @@ def main():
     model = load_model()
     test = load_split(TEST_CSV)
     y = encode_target(test[TARGET])
-    proba = model.predict_proba(test[RAW_FEATURES])
+    proba = model.predict_proba(test[PIPELINE_FEATURES])
     pred = proba.argmax(1)
     m = compute_metrics(y, pred, proba)
     print(f"Model: {meta['model_name']}   |   test rows: {len(test):,}")
